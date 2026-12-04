@@ -802,8 +802,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           builder: (_) => OtpVerificationScreen(
             email: _email.text.trim().toLowerCase(),
             flow: AuthFlow.signup,
-            fullName: _name.text.trim(),
-            mobileNumber: mobileNumber,
           ),
         ),
       );
@@ -973,21 +971,17 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   }
 }
 
-enum AuthFlow { signup, login }
+enum AuthFlow { signup }
 
 class OtpVerificationScreen extends StatefulWidget {
   const OtpVerificationScreen({
     super.key,
     required this.email,
     required this.flow,
-    this.fullName,
-    this.mobileNumber,
   });
 
   final String email;
   final AuthFlow flow;
-  final String? fullName;
-  final String? mobileNumber;
 
   @override
   State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
@@ -1035,11 +1029,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     if (_loading || _resendSeconds > 0 || _verified) return;
     setState(() => _loading = true);
     try {
-      if (widget.flow == AuthFlow.signup) {
-        await AuthService.resendSignupOtp(email: widget.email);
-      } else {
-        await AuthService.resendLoginOtp(email: widget.email);
-      }
+      await AuthService.resendSignupOtp(email: widget.email);
       if (mounted) {
         _startCooldown();
         _showMessage(context, 'A new verification code has been requested.');
@@ -1081,7 +1071,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isSignup = widget.flow == AuthFlow.signup;
     return AuthScaffold(
       showBack: !_verified,
       child: Column(
@@ -1185,11 +1174,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           ],
           const SizedBox(height: 20),
           PrimaryButton(
-            label: _verified
-                ? 'Retry account setup'
-                : isSignup
-                    ? 'Verify and create account'
-                    : 'Verify and log in',
+            label: _verified ? 'Retry account setup' : 'Verify and create account',
             loading: _loading,
             onPressed: _loading ? null : _verifyOrRetrySetup,
           ),
