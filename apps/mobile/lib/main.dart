@@ -1036,7 +1036,14 @@ class _HomeScreenState extends State<HomeScreen> {
       _profileError = null;
     });
     try {
-      final profile = await AuthService.getProfile();
+      Map<String, dynamic> profile;
+      try {
+        profile = await AuthService.getProfile();
+      } on AuthFlowException {
+        // A prior login may have succeeded just before profile sync was
+        // interrupted. Retry the idempotent sync using the restored JWT.
+        profile = await AuthService.syncProfile();
+      }
       if (mounted) setState(() => _profile = profile);
     } on AuthFlowException catch (error) {
       if (mounted) setState(() => _profileError = error.message);
