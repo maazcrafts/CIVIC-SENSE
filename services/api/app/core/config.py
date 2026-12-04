@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     database_url: str = "postgresql+psycopg://civic:civic@localhost:5432/civic_sense"
     redis_url: str = "redis://localhost:6379/0"
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "http://localhost:5173"
     supabase_url: str | None = None
     supabase_jwt_secret: str | None = None
     supabase_jwks_url: str | None = None
