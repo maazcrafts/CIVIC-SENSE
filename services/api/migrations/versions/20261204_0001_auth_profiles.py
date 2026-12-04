@@ -25,7 +25,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.CheckConstraint(
-            "mobile_number ~ '^\\+[1-9][0-9]{7,14}
+            "mobile_number ~ '^\\+[1-9][0-9]{7,14}$'",
             name="ck_profiles_mobile_e164",
         ),
     )
