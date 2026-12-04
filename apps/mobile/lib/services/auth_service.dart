@@ -103,9 +103,8 @@ class AuthService {
       );
     }
 
-    // Authentication is real only after the API accepts the verified JWT
-    // and confirms that the corresponding application profile exists.
-    return syncProfile();
+    // Profile synchronization is a separate retryable step. An API outage
+    // must not cause the user to consume another OTP after successful verify.
   }
 
   static Future<Map<String, dynamic>> syncProfile() async {
