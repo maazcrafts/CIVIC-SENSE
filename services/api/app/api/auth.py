@@ -61,6 +61,10 @@ async def sync_my_profile(
         metadata = {}
 
     existing = await db.get(Profile, user.id)
+    if existing is not None and existing.email != user.email:
+        # Supabase Auth is the source of truth for the verified email.
+        existing.email = user.email
+
     if existing is None:
         full_name = metadata.get("full_name")
         mobile_number = metadata.get("mobile_number")
