@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     email TEXT NOT NULL UNIQUE,
     full_name TEXT NOT NULL CHECK (length(trim(full_name)) BETWEEN 1 AND 120),
     mobile_number TEXT NOT NULL
-        CHECK (mobile_number ~ '^\\+[1-9][0-9]{7,14}$'),
+        CHECK (mobile_number ~ '^\+[1-9][0-9]{7,14}$'),
     avatar_key TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -47,7 +47,7 @@ BEGIN
     -- OAuth providers do not supply a mobile number. The authenticated
     -- /me/sync endpoint provisions those profiles after completion.
     IF supplied_name IS NULL OR supplied_mobile IS NULL
-       OR supplied_mobile !~ '^\\+[1-9][0-9]{7,14}$' THEN
+       OR supplied_mobile !~ '^\+[1-9][0-9]{7,14}$' THEN
         RETURN NEW;
     END IF;
 
