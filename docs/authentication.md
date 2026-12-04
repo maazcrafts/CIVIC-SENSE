@@ -20,12 +20,12 @@ In Supabase Dashboard:
 1. Open **Authentication → Providers → Email** and enable email/password sign-in.
 2. Enable email confirmation.
 3. In the **Confirm signup** email template, include the six-digit token using `{{ .Token }}`. The Flutter app expects a six-digit signup OTP, not a magic-link-only email.
-4. Configure Custom SMTP using the Resend SMTP host, port, username, and password. The app's signup and password-reset emails are sent by Supabase Auth through this SMTP configuration.
-5. Verify the sender domain in Resend and use a sender address on that verified domain.
+4. Configure Supabase **Custom SMTP** for Brevo: host `smtp-relay.brevo.com`, port `587` (STARTTLS), the SMTP login shown on Brevo's SMTP page, and a Brevo SMTP key as the password. Do not use a Brevo API key.
+5. Activate transactional sending in Brevo and set Supabase's From address to a verified sender (or a sender on a domain authenticated in Brevo). The SMTP login is not the From address.
 6. Keep Supabase's server-side rate limits enabled. The app adds a resend cooldown, but provider rate limits remain the security boundary.
 7. Do not enable phone/SMS authentication for this flow.
 
-The `EMAIL_PROVIDER`, `EMAIL_FROM`, and `RESEND_API_KEY` variables used by a separate application are not consumed by this CIVIC SENSE authentication flow. Supabase Auth uses the SMTP settings configured in its dashboard.
+Supabase Auth uses only the SMTP settings configured in its dashboard; it does not read Brevo credentials from Flutter or the FastAPI `.env`.
 
 ## 2. Google OAuth and app redirects
 
