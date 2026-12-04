@@ -212,15 +212,15 @@ Vite serves the dashboard at http://localhost:5173 by default. Set the backend C
 
 ### Run the mobile application
 
-The Flutter app currently includes a branded splash screen, three-step onboarding, login form, account creation form, and a six-digit OTP verification UI. The screens use the CIVIC SENSE navy, teal, mint, and gold palette and are structured for future API and design iteration.
+The Flutter app includes a branded splash screen, onboarding, email/password registration with six-digit Supabase OTP verification, login, and the authenticated citizen landing page. Authentication uses Supabase Auth and synchronizes the verified profile and server-assigned citizen role through FastAPI. See [docs/authentication.md](docs/authentication.md) for Supabase/Brevo setup.
 
 ```bash
 cd apps/mobile
 flutter pub get
-flutter run
+flutter run --dart-define-from-file=env.json
 ```
 
-Authentication, Google sign-in, OTP delivery/verification, and backend integration are UI placeholders and are not yet functional. The React + Vite admin and Flutter mobile applications are starter foundations and are not yet connected to a complete end-to-end production workflow.
+`env.json` must contain the Supabase URL, publishable/anon key, and reachable FastAPI base URL. Real email delivery depends on the Supabase Custom SMTP and Brevo sender configuration; the app code does not claim delivery until Supabase accepts signup or resend.
 
 ## API foundation
 
