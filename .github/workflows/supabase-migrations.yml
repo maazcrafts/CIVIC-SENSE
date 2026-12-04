@@ -42,7 +42,7 @@ jobs:
 
       - name: Register the already-applied baseline migration
         if: ${{ inputs.baseline_existing_schema }}
-        run: supabase migration repair --status applied 202612040001
+        run: supabase migration repair 202612040001 --status applied --remote --yes
 
       - name: Apply pending migrations
-        run: supabase db push --linked --yes
+        run: supabase db push --remote --yes
