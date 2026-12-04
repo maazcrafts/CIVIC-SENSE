@@ -228,7 +228,9 @@ The current backend scaffold includes:
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| `GET` | `/health` | Basic API health check |\n| `GET` | `/api/v1/me` | Read the authenticated user's profile and application role |\n| `POST` | `/api/v1/me/sync` | Idempotently initialize the authenticated user's application profile |
+| `GET` | `/health` | Basic API health check |
+| `GET` | `/api/v1/me` | Read the authenticated user's profile and application role |
+| `POST` | `/api/v1/me/sync` | Idempotently initialize the authenticated user's application profile |
 | `POST` | `/api/v1/complaints` | Create a complaint |
 | `GET` | `/api/v1/complaints/{tracking_code}` | Retrieve a complaint by tracking code |
 
