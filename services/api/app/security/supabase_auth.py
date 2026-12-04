@@ -59,6 +59,12 @@ async def _get_jwks(*, force_refresh: bool = False) -> dict[str, Any]:
                 detail="Authentication provider is temporarily unavailable.",
             ) from exc
 
+        if not isinstance(payload, dict):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Authentication provider returned invalid signing keys.",
+            )
+
         keys = payload.get("keys")
         if not isinstance(keys, list):
             raise HTTPException(
