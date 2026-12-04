@@ -212,13 +212,15 @@ Vite serves the dashboard at http://localhost:5173 by default. Set the backend C
 
 ### Run the mobile application
 
+The Flutter app currently includes a branded splash screen, three-step onboarding, login form, account creation form, and a six-digit OTP verification UI. The screens use the CIVIC SENSE navy, teal, mint, and gold palette and are structured for future API and design iteration.
+
 ```bash
 cd apps/mobile
 flutter pub get
 flutter run
 ```
 
-The React + Vite admin and Flutter mobile applications are starter foundations and are not yet connected to a complete end-to-end production workflow.
+Authentication, Google sign-in, OTP delivery/verification, and backend integration are UI placeholders and are not yet functional. The React + Vite admin and Flutter mobile applications are starter foundations and are not yet connected to a complete end-to-end production workflow.
 
 ## API foundation
 
