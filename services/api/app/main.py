@@ -35,7 +35,7 @@ async def lifespan(app: FastAPI):
                     text("ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY")
                 )
                 await connection.execute(text("""
-                    DO $
+                    DO $civic$
                     BEGIN
                       IF NOT EXISTS (
                         SELECT 1 FROM pg_policies
@@ -69,7 +69,7 @@ async def lifespan(app: FastAPI):
                           USING (auth.uid() = user_id);
                       END IF;
                     END
-                    $;
+                    $civic$;
                 """))
     yield
     await engine.dispose()
