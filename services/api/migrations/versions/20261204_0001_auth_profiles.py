@@ -28,14 +28,13 @@ def upgrade() -> None:
             "mobile_number ~ '^\\+[1-9][0-9]{7,14}",
             name="ck_profiles_mobile_e164",
         ),
-        sa.UniqueConstraint("email", name="uq_profiles_email"),
     )
     op.create_index("ix_profiles_email", "profiles", ["email"], unique=True)
 
     op.create_table(
         "user_roles",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, nullable=False),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, nullable=False, server_default=sa.text("gen_random_uuid()")),
+        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False),
         sa.Column("role", sa.String(length=32), nullable=False, server_default="citizen"),
         sa.Column("granted_by", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
