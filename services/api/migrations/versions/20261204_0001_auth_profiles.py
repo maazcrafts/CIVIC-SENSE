@@ -35,7 +35,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.CheckConstraint(
-            "mobile_number ~ '^\\\\+[1-9][0-9]{7,14}$'",
+            "mobile_number ~ '^\\+[1-9][0-9]{7,14}$'",
             name="ck_profiles_mobile_e164",
         ),
     )
