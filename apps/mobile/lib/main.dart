@@ -2,19 +2,43 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'screens/home_screen.dart';
+import 'services/auth_service.dart';
+import 'services/secure_auth_storage.dart';
 
-void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(const CivicSenseApp());
-}
+const String _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+const String _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+const String _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
 const Color civicNavy = Color(0xFF10213B);
 const Color civicTeal = Color(0xFF118A87);
 const Color civicMint = Color(0xFFE7F5F3);
 const Color civicBackground = Color(0xFFF8FBFA);
 const Color civicGold = Color(0xFFE9A23B);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  if (_supabaseUrl.isEmpty || _supabaseAnonKey.isEmpty || _apiBaseUrl.isEmpty) {
+    runApp(const MissingConfigurationApp());
+    return;
+  }
+
+  try {
+    await Supabase.initialize(
+      url: _supabaseUrl,
+      anonKey: _supabaseAnonKey,
+      authOptions: FlutterAuthClientOptions(
+        autoRefreshToken: true,
+        localStorage: SecureAuthStorage(),
+      ),
+    );
+    runApp(const CivicSenseApp());
+  } catch (_) {
+    runApp(const StartupErrorApp());
+  }
+}
 
 class CivicSenseApp extends StatelessWidget {
   const CivicSenseApp({super.key});
@@ -57,15 +81,166 @@ class CivicSenseApp extends StatelessWidget {
           ),
         ),
       ),
-      routes: {
-        '/home': (_) => const HomeScreen(),
-      },
-      home: const SplashScreen(),
+      home: const AuthFlowListener(child: SplashScreen()),
     );
   }
 }
 
-// The splash screen intentionally contains only the app identity.
+class MissingConfigurationApp extends StatelessWidget {
+  const MissingConfigurationApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: _ConfigurationMessage(
+        title: 'CIVIC SENSE setup required',
+        message:
+            'Run the app with SUPABASE_URL, SUPABASE_ANON_KEY and API_BASE_URL '
+            'configured using --dart-define. Do not use a Supabase service-role key in the app.',
+      ),
+    );
+  }
+}
+
+class StartupErrorApp extends StatelessWidget {
+  const StartupErrorApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: _ConfigurationMessage(
+        title: 'Unable to start CIVIC SENSE',
+        message:
+            'The authentication service could not be initialized. Check the '
+            'Supabase URL and publishable/anon key, then restart the app.',
+      ),
+    );
+  }
+}
+
+class _ConfigurationMessage extends StatelessWidget {
+  const _ConfigurationMessage({required this.title, required this.message});
+
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: civicBackground,
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CivicLogo(size: 84),
+              const SizedBox(height: 24),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: civicNavy,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFF657181),
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+class AuthFlowListener extends StatefulWidget {
+  const AuthFlowListener({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<AuthFlowListener> createState() => _AuthFlowListenerState();
+}
+
+class _AuthFlowListenerState extends State<AuthFlowListener> {
+  StreamSubscription<AuthState>? _subscription;
+  bool _handlingEvent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = Supabase.instance.client.auth.onAuthStateChange.listen(
+      (data) => _handleAuthEvent(data),
+    );
+  }
+
+  Future<void> _handleAuthEvent(AuthState data) async {
+    if (!mounted || _handlingEvent) return;
+
+    if (data.event == AuthChangeEvent.passwordRecovery) {
+      _handlingEvent = true;
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const UpdatePasswordScreen()),
+      );
+      _handlingEvent = false;
+      return;
+    }
+
+    final provider = data.session?.user.appMetadata['provider'];
+    if (data.event == AuthChangeEvent.signedIn && provider == 'google') {
+      _handlingEvent = true;
+      try {
+        final profile = await AuthService.syncProfile();
+        if (!mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => HomeScreen(initialProfile: profile)),
+          (route) => false,
+        );
+      } on AuthFlowException catch (error) {
+        if (!mounted) return;
+        if (error.message.contains('mobile number is missing') ||
+            error.message.contains('Registration details are missing')) {
+          final user = data.session!.user;
+          final metadata = user.userMetadata ?? <String, dynamic>{};
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(
+              builder: (_) => CompleteProfileScreen(
+                initialName: (metadata['full_name'] ?? metadata['name'] ?? '').toString(),
+              ),
+            ),
+            (route) => false,
+          );
+        } else {
+          _showMessage(context, error.message);
+        }
+      } finally {
+        _handlingEvent = false;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -77,10 +252,13 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    Timer(const Duration(milliseconds: 1900), () {
+    Timer(const Duration(milliseconds: 1500), () {
       if (!mounted) return;
+      final next = AuthService.isSignedIn
+          ? const HomeScreen()
+          : const OnboardingScreen();
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+        MaterialPageRoute(builder: (_) => next),
       );
     });
   }
@@ -132,11 +310,7 @@ class CivicLogo extends StatelessWidget {
           Positioned(
             right: size * .13,
             bottom: size * .16,
-            child: Icon(
-              Icons.location_on,
-              size: size * .34,
-              color: civicGold,
-            ),
+            child: Icon(Icons.location_on, size: size * .34, color: civicGold),
           ),
         ],
       ),
@@ -159,21 +333,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _OnboardingContent(
       title: 'Report civic issues\nin a few taps',
       description:
-          'Spotted a pothole, overflowing garbage, or a broken streetlight? Share the location and tell us what happened.',
+          'Spotted a pothole, overflowing garbage, or a broken streetlight? '
+          'Share the location and tell us what happened.',
       icon: Icons.add_a_photo_outlined,
       accent: civicTeal,
     ),
     _OnboardingContent(
       title: 'Track every update',
       description:
-          'Follow your complaint from submission to resolution with a clear status and progress history.',
+          'Follow your complaint from submission to resolution with a clear '
+          'status and progress history.',
       icon: Icons.track_changes_rounded,
       accent: civicNavy,
     ),
     _OnboardingContent(
       title: 'Help improve your city',
       description:
-          'Your reports help local teams understand what needs attention and where it matters most.',
+          'Your reports help local teams understand what needs attention '
+          'and where it matters most.',
       icon: Icons.location_city_rounded,
       accent: civicGold,
     ),
@@ -198,9 +375,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
+  void _skip() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final slide = _slides[_page];
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -210,9 +392,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: () => Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  ),
+                  onPressed: _skip,
                   child: const Text('Skip', style: TextStyle(color: civicNavy)),
                 ),
               ),
@@ -336,16 +516,28 @@ class CivicIllustration extends StatelessWidget {
           Positioned(
             bottom: 25,
             left: 12,
-            child: Icon(Icons.park_rounded, size: 72, color: civicTeal.withOpacity(.35)),
+            child: Icon(
+              Icons.park_rounded,
+              size: 72,
+              color: civicTeal.withOpacity(.35),
+            ),
           ),
           Positioned(
             bottom: 22,
             right: 12,
-            child: Icon(Icons.park_rounded, size: 84, color: civicTeal.withOpacity(.28)),
+            child: Icon(
+              Icons.park_rounded,
+              size: 84,
+              color: civicTeal.withOpacity(.28),
+            ),
           ),
           Positioned(
             top: 36,
-            child: Icon(Icons.location_city_rounded, size: 150, color: civicNavy.withOpacity(.88)),
+            child: Icon(
+              Icons.location_city_rounded,
+              size: 150,
+              color: civicNavy.withOpacity(.88),
+            ),
           ),
           Positioned(
             top: 75,
@@ -360,7 +552,6 @@ class CivicIllustration extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.white,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 7),
                 boxShadow: [
                   BoxShadow(
                     color: civicNavy.withOpacity(.10),
@@ -387,24 +578,48 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _identity = TextEditingController();
+  final _email = TextEditingController();
   final _password = TextEditingController();
   bool _obscurePassword = true;
+  bool _loading = false;
 
   @override
   void dispose() {
-    _identity.dispose();
+    _email.dispose();
     _password.dispose();
     super.dispose();
   }
 
-  void _login() {
+  Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Login UI is ready. Authentication API is not connected yet.'),
-      ),
-    );
+    setState(() => _loading = true);
+    try {
+      await AuthService.signInWithPassword(
+        email: _email.text,
+        password: _password.text,
+      );
+      final profile = await AuthService.syncProfile();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => HomeScreen(initialProfile: profile)),
+        (route) => false,
+      );
+    } on AuthFlowException catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _googleLogin() async {
+    setState(() => _loading = true);
+    try {
+      await AuthService.signInWithGoogle();
+    } on AuthFlowException catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -413,54 +628,12 @@ class _LoginScreenState extends State<LoginScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF2D9),
-                  borderRadius: BorderRadius.circular(19),
-                ),
-                child: const Icon(
-                  Icons.waving_hand_rounded,
-                  color: civicGold,
-                  size: 31,
-                ),
-              ),
-              const SizedBox(width: 14),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'CIVIC SENSE',
-                      style: TextStyle(
-                        color: civicTeal,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.7,
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Your city. Your voice.',
-                      style: TextStyle(
-                        color: civicNavy,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 28),
+          const Center(child: CivicLogo(size: 76)),
+          const SizedBox(height: 22),
           const Text(
             'Welcome Back!',
-            textAlign: TextAlign.left,
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: civicNavy,
               fontSize: 25,
@@ -469,7 +642,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           const SizedBox(height: 7),
           const Text(
-            'Log in to continue reporting\nand tracking civic issues.',
+            'Log in with your email address and password.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Color(0xFF657181), height: 1.45),
           ),
@@ -479,37 +652,36 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               children: [
                 TextFormField(
-                  controller: _identity,
+                  controller: _email,
                   keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.email],
                   decoration: const InputDecoration(
-                    hintText: 'Email or phone number',
+                    hintText: 'Email address',
                     prefixIcon: Icon(Icons.mail_outline_rounded),
                   ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Enter your email or phone number'
-                      : null,
+                  validator: _validateEmail,
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _password,
                   obscureText: _obscurePassword,
+                  textInputAction: TextInputAction.done,
+                  autofillHints: const [AutofillHints.password],
                   decoration: InputDecoration(
                     hintText: 'Password',
                     prefixIcon: const Icon(Icons.lock_outline_rounded),
                     suffixIcon: IconButton(
-                      onPressed: () => setState(
-                        () => _obscurePassword = !_obscurePassword,
-                      ),
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                      ),
+                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      icon: Icon(_obscurePassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined),
                     ),
                   ),
                   validator: (value) => value == null || value.isEmpty
                       ? 'Enter your password'
                       : null,
+                  onFieldSubmitted: (_) => _login(),
                 ),
               ],
             ),
@@ -517,29 +689,31 @@ class _LoginScreenState extends State<LoginScreen> {
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: () => _showMessage(context, 'Password reset will be connected with authentication.'),
-              child: const Text(
-                'Forgot Password?',
-                style: TextStyle(color: civicTeal, fontWeight: FontWeight.w700),
-              ),
+              onPressed: _loading
+                  ? null
+                  : () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ForgotPasswordScreen(initialEmail: _email.text),
+                        ),
+                      ),
+              child: const Text('Forgot password?'),
             ),
           ),
-          PrimaryButton(label: 'Log In', onPressed: _login),
-          const SizedBox(height: 20),
-          const OrDivider(),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          PrimaryButton(
+            label: 'Log In',
+            loading: _loading,
+            onPressed: _loading ? null : _login,
+          ),
+          const SizedBox(height: 18),
           OutlinedButton.icon(
-            onPressed: () => _showMessage(context, 'Google sign-in is not connected yet.'),
-            icon: const Icon(Icons.g_mobiledata_rounded, size: 27),
+            onPressed: _loading ? null : _googleLogin,
+            icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
             label: const Text('Continue with Google'),
             style: OutlinedButton.styleFrom(
               foregroundColor: civicNavy,
-              backgroundColor: civicMint,
-              side: BorderSide.none,
               minimumSize: const Size.fromHeight(50),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(13),
-              ),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
             ),
           ),
           const SizedBox(height: 22),
@@ -549,12 +723,19 @@ class _LoginScreenState extends State<LoginScreen> {
               children: [
                 const Text("Don't have an account? "),
                 TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const CreateAccountScreen()),
-                  ),
+                  onPressed: _loading
+                      ? null
+                      : () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const CreateAccountScreen(),
+                            ),
+                          ),
                   child: const Text(
                     'Sign Up',
-                    style: TextStyle(color: civicTeal, fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                      color: civicTeal,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ],
@@ -576,27 +757,61 @@ class CreateAccountScreen extends StatefulWidget {
 class _CreateAccountScreenState extends State<CreateAccountScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
-  final _phone = TextEditingController();
+  final _mobile = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
   bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
+  bool _loading = false;
 
   @override
   void dispose() {
     _name.dispose();
-    _phone.dispose();
+    _mobile.dispose();
     _email.dispose();
     _password.dispose();
+    _confirmPassword.dispose();
     super.dispose();
   }
 
-  void _createAccount() {
+  Future<void> _createAccount() async {
     if (!_formKey.currentState!.validate()) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => OtpVerificationScreen(phone: _phone.text.trim()),
-      ),
-    );
+    setState(() => _loading = true);
+
+    final mobileNumber = '+91' + _mobile.text.trim();
+    try {
+      await AuthService.requestSignupOtp(
+        fullName: _name.text.trim(),
+        mobileNumber: mobileNumber,
+        email: _email.text.trim(),
+        password: _password.text,
+      );
+      if (!mounted) return;
+      if (AuthService.isSignedIn) {
+        final profile = await AuthService.syncProfile();
+        if (!mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => HomeScreen(initialProfile: profile)),
+          (route) => false,
+        );
+        return;
+      }
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => OtpVerificationScreen(
+            email: _email.text.trim().toLowerCase(),
+            flow: AuthFlow.signup,
+            fullName: _name.text.trim(),
+            mobileNumber: mobileNumber,
+          ),
+        ),
+      );
+    } on AuthFlowException catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -606,46 +821,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 12),
-          Center(
-            child: Container(
-              width: 104,
-              height: 104,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE8F1FF),
-                borderRadius: BorderRadius.circular(32),
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  const Icon(
-                    Icons.groups_2_rounded,
-                    color: civicNavy,
-                    size: 55,
-                  ),
-                  Positioned(
-                    right: 12,
-                    bottom: 12,
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: civicGold,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 3),
-                      ),
-                      child: const Icon(
-                        Icons.add_rounded,
-                        color: Colors.white,
-                        size: 19,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 28),
           const Text(
             'Create an Account',
             textAlign: TextAlign.center,
@@ -657,7 +833,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Join the platform and help build\na better, cleaner city.',
+            'Create your citizen account with a secure password and email verification.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Color(0xFF657181), height: 1.45),
           ),
@@ -669,71 +845,109 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 TextFormField(
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.name],
+                  maxLength: 120,
                   decoration: const InputDecoration(
                     hintText: 'Full name',
                     prefixIcon: Icon(Icons.person_outline_rounded),
+                    counterText: '',
                   ),
-                  validator: (v) => v == null || v.trim().isEmpty
-                      ? 'Enter your full name'
-                      : null,
+                  validator: (value) {
+                    if (value == null || value.trim().length < 2) {
+                      return 'Enter your full name';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 13),
                 TextFormField(
-                  controller: _phone,
+                  controller: _mobile,
                   keyboardType: TextInputType.phone,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.telephoneNumber],
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
                   decoration: const InputDecoration(
-                    hintText: 'Phone number',
+                    hintText: '10-digit mobile number',
+                    prefixText: '+91  ',
                     prefixIcon: Icon(Icons.call_outlined),
                   ),
-                  validator: (v) => v == null || v.trim().length < 10
-                      ? 'Enter a valid phone number'
-                      : null,
+                  validator: (value) {
+                    if (value == null || !RegExp(r'^[6-9][0-9]{9}$').hasMatch(value)) {
+                      return 'Enter a valid 10-digit Indian mobile number';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 13),
                 TextFormField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.email],
                   decoration: const InputDecoration(
                     hintText: 'Email address',
                     prefixIcon: Icon(Icons.mail_outline_rounded),
                   ),
-                  validator: (v) => v == null || !v.contains('@')
-                      ? 'Enter a valid email address'
-                      : null,
+                  validator: _validateEmail,
                 ),
                 const SizedBox(height: 13),
                 TextFormField(
                   controller: _password,
                   obscureText: _obscurePassword,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.newPassword],
                   decoration: InputDecoration(
                     hintText: 'Password',
                     prefixIcon: const Icon(Icons.lock_outline_rounded),
                     suffixIcon: IconButton(
-                      onPressed: () => setState(
-                        () => _obscurePassword = !_obscurePassword,
-                      ),
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                      ),
+                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      icon: Icon(_obscurePassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined),
                     ),
                   ),
-                  validator: (v) => v == null || v.length < 8
+                  validator: (value) => value == null || value.length < 8
                       ? 'Use at least 8 characters'
                       : null,
+                ),
+                const SizedBox(height: 13),
+                TextFormField(
+                  controller: _confirmPassword,
+                  obscureText: _obscureConfirmPassword,
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    hintText: 'Confirm password',
+                    prefixIcon: const Icon(Icons.lock_reset_rounded),
+                    suffixIcon: IconButton(
+                      onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                      icon: Icon(_obscureConfirmPassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined),
+                    ),
+                  ),
+                  validator: (value) => value != _password.text
+                      ? 'Passwords do not match'
+                      : null,
+                  onFieldSubmitted: (_) => _createAccount(),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 10),
           const Text(
-            'Use at least 8 characters for your password.',
-            style: TextStyle(color: Color(0xFF778391), fontSize: 11),
+            'Your mobile number is profile information only. No SMS or phone verification is used.',
+            style: TextStyle(color: Color(0xFF778391), fontSize: 11, height: 1.4),
           ),
           const SizedBox(height: 22),
-          PrimaryButton(label: 'Create Account', onPressed: _createAccount),
+          PrimaryButton(
+            label: 'Create Account',
+            loading: _loading,
+            onPressed: _loading ? null : _createAccount,
+          ),
           const SizedBox(height: 18),
           Center(
             child: Wrap(
@@ -741,10 +955,13 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
               children: [
                 const Text('Already have an account? '),
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: _loading ? null : () => Navigator.of(context).pop(),
                   child: const Text(
                     'Log In',
-                    style: TextStyle(color: civicTeal, fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                      color: civicTeal,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ],
@@ -756,52 +973,429 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   }
 }
 
-class OtpVerificationScreen extends StatefulWidget {
-  const OtpVerificationScreen({super.key, required this.phone});
+enum AuthFlow { signup, login }
 
-  final String phone;
+class OtpVerificationScreen extends StatefulWidget {
+  const OtpVerificationScreen({
+    super.key,
+    required this.email,
+    required this.flow,
+    this.fullName,
+    this.mobileNumber,
+  });
+
+  final String email;
+  final AuthFlow flow;
+  final String? fullName;
+  final String? mobileNumber;
 
   @override
   State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
 }
 
 class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
-  final List<TextEditingController> _digits =
-      List.generate(6, (_) => TextEditingController());
-  final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
+  final _formKey = GlobalKey<FormState>();
+  final _code = TextEditingController();
+  Timer? _timer;
+  int _resendSeconds = 30;
+  bool _loading = false;
+  bool _verified = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startCooldown();
+  }
 
   @override
   void dispose() {
-    for (final controller in _digits) {
-      controller.dispose();
-    }
-    for (final node in _focusNodes) {
-      node.dispose();
-    }
+    _timer?.cancel();
+    _code.dispose();
     super.dispose();
+  }
+
+  void _startCooldown() {
+    _timer?.cancel();
+    setState(() => _resendSeconds = 30);
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendSeconds <= 1) {
+        timer.cancel();
+        setState(() => _resendSeconds = 0);
+      } else {
+        setState(() => _resendSeconds--);
+      }
+    });
+  }
+
+  Future<void> _resendCode() async {
+    if (_loading || _resendSeconds > 0 || _verified) return;
+    setState(() => _loading = true);
+    try {
+      if (widget.flow == AuthFlow.signup) {
+        await AuthService.resendSignupOtp(email: widget.email);
+      } else {
+        await AuthService.resendLoginOtp(email: widget.email);
+      }
+      if (mounted) {
+        _startCooldown();
+        _showMessage(context, 'A new verification code has been requested.');
+      }
+    } on AuthFlowException catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _verifyOrRetrySetup() async {
+    if (_loading) return;
+    if (!_verified && !_formKey.currentState!.validate()) return;
+
+    setState(() => _loading = true);
+    try {
+      if (!_verified) {
+        await AuthService.verifyEmailOtp(
+          email: widget.email,
+          token: _code.text.trim(),
+        );
+        if (!mounted) return;
+        setState(() => _verified = true);
+      }
+
+      final profile = await AuthService.syncProfile();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => HomeScreen(initialProfile: profile)),
+        (route) => false,
+      );
+    } on AuthFlowException catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final phone = widget.phone.length > 4
-        ? '${widget.phone.substring(0, widget.phone.length - 4).replaceAll(RegExp(r'\d'), '•')}${widget.phone.substring(widget.phone.length - 4)}'
-        : widget.phone;
+    final isSignup = widget.flow == AuthFlow.signup;
     return AuthScaffold(
-      showBack: true,
+      showBack: !_verified,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 45),
+          const SizedBox(height: 38),
           const Center(
             child: CircleAvatar(
               radius: 54,
               backgroundColor: civicMint,
-              child: Icon(Icons.verified_user_rounded, size: 58, color: civicTeal),
+              child: Icon(
+                Icons.mark_email_read_outlined,
+                size: 58,
+                color: civicTeal,
+              ),
             ),
           ),
           const SizedBox(height: 28),
+          Text(
+            _verified ? 'Email Verified' : 'Check Your Email',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: civicNavy,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _verified
+                ? 'Your email is verified. Finish setting up your secure account.'
+                : 'Enter the 6-digit code sent to',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xFF657181), height: 1.45),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            widget.email,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: civicNavy, fontWeight: FontWeight.w800),
+          ),
+          if (!_verified) ...[
+            const SizedBox(height: 30),
+            Form(
+              key: _formKey,
+              child: TextFormField(
+                controller: _code,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.center,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                maxLength: 6,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(6),
+                ],
+                style: const TextStyle(
+                  color: civicNavy,
+                  fontSize: 25,
+                  letterSpacing: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+                decoration: const InputDecoration(
+                  hintText: '------',
+                  counterText: '',
+                  contentPadding: EdgeInsets.symmetric(vertical: 18),
+                ),
+                validator: (value) =>
+                    value == null || !RegExp(r'^[0-9]{6}$').hasMatch(value)
+                        ? 'Enter the 6-digit code'
+                        : null,
+                onFieldSubmitted: (_) => _verifyOrRetrySetup(),
+              ),
+            ),
+            const SizedBox(height: 15),
+            Center(
+              child: TextButton(
+                onPressed: _resendSeconds == 0 && !_loading
+                    ? _resendCode
+                    : null,
+                child: Text(
+                  _resendSeconds == 0
+                      ? 'Resend code'
+                      : 'Resend code in $_resendSeconds seconds',
+                  style: const TextStyle(
+                    color: civicTeal,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 28),
+            const Icon(Icons.verified_rounded, color: civicTeal, size: 42),
+            const SizedBox(height: 12),
+            const Text(
+              'Your verification is complete. If profile setup was interrupted, retry it below.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF657181), height: 1.45),
+            ),
+          ],
+          const SizedBox(height: 20),
+          PrimaryButton(
+            label: _verified
+                ? 'Retry account setup'
+                : isSignup
+                    ? 'Verify and create account'
+                    : 'Verify and log in',
+            loading: _loading,
+            onPressed: _loading ? null : _verifyOrRetrySetup,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, this.initialProfile});
+
+  final Map<String, dynamic>? initialProfile;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  Map<String, dynamic>? _profile;
+  bool _loading = false;
+  String? _profileError;
+
+  @override
+  void initState() {
+    super.initState();
+    _profile = widget.initialProfile;
+    if (_profile == null) _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    setState(() {
+      _loading = true;
+      _profileError = null;
+    });
+    try {
+      Map<String, dynamic> profile;
+      try {
+        profile = await AuthService.getProfile();
+      } on AuthFlowException {
+        // A prior login may have succeeded just before profile sync was
+        // interrupted. Retry the idempotent sync using the restored JWT.
+        profile = await AuthService.syncProfile();
+      }
+      if (mounted) setState(() => _profile = profile);
+    } on AuthFlowException catch (error) {
+      if (mounted) setState(() => _profileError = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _logout() async {
+    setState(() => _loading = true);
+    try {
+      await AuthService.signOut();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    } catch (_) {
+      if (mounted) {
+        _showMessage(context, 'Could not complete logout. Please retry.');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = _profile?['full_name'] as String? ?? 'Citizen';
+    final email = _profile?['email'] as String? ?? '';
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'CIVIC SENSE',
+          style: TextStyle(
+            color: civicNavy,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 1,
+          ),
+        ),
+        backgroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: 'Log out',
+            onPressed: _loading ? null : _logout,
+            icon: const Icon(Icons.logout_rounded, color: civicNavy),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _loadProfile,
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            const CivicLogo(size: 76),
+            const SizedBox(height: 24),
+            Text(
+              'Welcome, $name',
+              style: const TextStyle(
+                color: civicNavy,
+                fontSize: 25,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              email,
+              style: const TextStyle(color: Color(0xFF657181)),
+            ),
+            const SizedBox(height: 24),
+            if (_loading) const LinearProgressIndicator(color: civicTeal),
+            if (_profileError != null) ...[
+              Text(
+                _profileError!,
+                style: const TextStyle(color: Colors.red),
+              ),
+              TextButton(
+                onPressed: _loadProfile,
+                child: const Text('Retry'),
+              ),
+            ],
+            const Text(
+              'Your account is authenticated.',
+              style: TextStyle(
+                color: civicTeal,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Complaint reporting and tracking will be connected after the authentication flow is verified.',
+              style: TextStyle(color: Color(0xFF657181), height: 1.5),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+
+class CompleteProfileScreen extends StatefulWidget {
+  const CompleteProfileScreen({super.key, this.initialName = ''});
+
+  final String initialName;
+
+  @override
+  State<CompleteProfileScreen> createState() => _CompleteProfileScreenState();
+}
+
+class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  final _mobile = TextEditingController();
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _mobile.dispose();
+    super.dispose();
+  }
+
+  Future<void> _complete() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _loading = true);
+    try {
+      final profile = await AuthService.syncProfile(
+        fullName: _name.text.trim(),
+        mobileNumber: '+91' + _mobile.text.trim(),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => HomeScreen(initialProfile: profile)),
+        (route) => false,
+      );
+    } on AuthFlowException catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AuthScaffold(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 40),
+          const Center(child: CivicLogo(size: 76)),
+          const SizedBox(height: 24),
           const Text(
-            'Verify Your Account',
+            'Complete your profile',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: civicNavy,
@@ -811,65 +1405,246 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           ),
           const SizedBox(height: 10),
           const Text(
-            'Enter the 6-digit verification code sent to',
+            'Add your name and mobile number to finish setting up your citizen account.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Color(0xFF657181)),
+            style: TextStyle(color: Color(0xFF657181), height: 1.5),
           ),
-          const SizedBox(height: 5),
-          Text(
-            phone,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: civicNavy, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 32),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(6, (index) {
-              return SizedBox(
-                width: 43,
-                child: TextField(
-                  controller: _digits[index],
-                  focusNode: _focusNodes[index],
-                  textAlign: TextAlign.center,
-                  keyboardType: TextInputType.number,
-                  maxLength: 1,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          const SizedBox(height: 26),
+          Form(
+            key: _formKey,
+            child: Column(
+              children: [
+                TextFormField(
+                  controller: _name,
+                  textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
-                    counterText: '',
-                    contentPadding: EdgeInsets.symmetric(vertical: 14),
+                    hintText: 'Full name',
+                    prefixIcon: Icon(Icons.person_outline_rounded),
                   ),
-                  onChanged: (value) {
-                    if (value.isNotEmpty && index < 5) {
-                      _focusNodes[index + 1].requestFocus();
-                    } else if (value.isEmpty && index > 0) {
-                      _focusNodes[index - 1].requestFocus();
-                    }
-                  },
+                  validator: (value) => value == null || value.trim().length < 2
+                      ? 'Enter your full name'
+                      : null,
                 ),
-              );
-            }),
-          ),
-          const SizedBox(height: 25),
-          Center(
-            child: TextButton(
-              onPressed: () => _showMessage(context, 'OTP resend will be enabled with the authentication service.'),
-              child: const Text(
-                'Resend code',
-                style: TextStyle(color: civicTeal, fontWeight: FontWeight.w700),
-              ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _mobile,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
+                  decoration: const InputDecoration(
+                    hintText: '10-digit mobile number',
+                    prefixText: '+91  ',
+                    prefixIcon: Icon(Icons.call_outlined),
+                  ),
+                  validator: (value) =>
+                      value == null || !RegExp(r'^[6-9][0-9]{9}
+  const ForgotPasswordScreen({super.key, this.initialEmail = ''});
+
+  final String initialEmail;
+
+  @override
+  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+}
+
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _email;
+  bool _loading = false;
+  bool _sent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _email = TextEditingController(text: widget.initialEmail);
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendResetEmail() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _loading = true);
+    try {
+      await AuthService.requestPasswordReset(email: _email.text);
+      if (mounted) setState(() => _sent = true);
+    } on AuthFlowException catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AuthScaffold(
+      showBack: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 42),
+          const Center(child: CivicLogo(size: 76)),
+          const SizedBox(height: 24),
+          const Text(
+            'Reset your password',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: civicNavy,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          Text(
+            _sent
+                ? 'If an account exists for this email, a password reset link has been sent.'
+                : 'Enter your account email. We will send you a secure reset link.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xFF657181), height: 1.5),
+          ),
+          const SizedBox(height: 28),
+          if (!_sent) ...[
+            Form(
+              key: _formKey,
+              child: TextFormField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(
+                  hintText: 'Email address',
+                  prefixIcon: Icon(Icons.mail_outline_rounded),
+                ),
+                validator: _validateEmail,
+              ),
+            ),
+            const SizedBox(height: 20),
+            PrimaryButton(
+              label: 'Send reset link',
+              loading: _loading,
+              onPressed: _loading ? null : _sendResetEmail,
+            ),
+          ] else
+            PrimaryButton(
+              label: 'Back to login',
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class UpdatePasswordScreen extends StatefulWidget {
+  const UpdatePasswordScreen({super.key});
+
+  @override
+  State<UpdatePasswordScreen> createState() => _UpdatePasswordScreenState();
+}
+
+class _UpdatePasswordScreenState extends State<UpdatePasswordScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
+  bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
+  bool _loading = false;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    _confirmPassword.dispose();
+    super.dispose();
+  }
+
+  Future<void> _updatePassword() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _loading = true);
+    try {
+      await AuthService.updatePassword(password: _password.text);
+      final profile = await AuthService.syncProfile();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => HomeScreen(initialProfile: profile)),
+        (route) => false,
+      );
+    } on AuthFlowException catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AuthScaffold(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 42),
+          const Center(child: CivicLogo(size: 76)),
+          const SizedBox(height: 24),
+          const Text(
+            'Choose a new password',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: civicNavy,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 26),
+          Form(
+            key: _formKey,
+            child: Column(
+              children: [
+                TextFormField(
+                  controller: _password,
+                  obscureText: _obscurePassword,
+                  autofillHints: const [AutofillHints.newPassword],
+                  decoration: InputDecoration(
+                    hintText: 'New password',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    suffixIcon: IconButton(
+                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      icon: Icon(_obscurePassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined),
+                    ),
+                  ),
+                  validator: (value) => value == null || value.length < 8
+                      ? 'Use at least 8 characters'
+                      : null,
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _confirmPassword,
+                  obscureText: _obscureConfirmPassword,
+                  decoration: InputDecoration(
+                    hintText: 'Confirm new password',
+                    prefixIcon: const Icon(Icons.lock_reset_rounded),
+                    suffixIcon: IconButton(
+                      onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                      icon: Icon(_obscureConfirmPassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined),
+                    ),
+                  ),
+                  validator: (value) => value != _password.text
+                      ? 'Passwords do not match'
+                      : null,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
           PrimaryButton(
-            label: 'Verify',
-            onPressed: () {
-              final code = _digits.map((c) => c.text).join();
-              if (code.length != 6) {
-                _showMessage(context, 'Enter all 6 digits.');
-                return;
-              }
-              _showMessage(context, 'OTP verification UI is ready; connect the authentication provider to verify the code.');
-            },
+            label: 'Update password',
+            loading: _loading,
+            onPressed: _loading ? null : _updatePassword,
           ),
         ],
       ),
@@ -923,11 +1698,13 @@ class PrimaryButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
+    this.loading = false,
   });
 
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final IconData? icon;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -935,23 +1712,322 @@ class PrimaryButton extends StatelessWidget {
       width: double.infinity,
       height: 54,
       child: FilledButton(
-        onPressed: onPressed,
+        onPressed: loading ? null : onPressed,
         style: FilledButton.styleFrom(
           backgroundColor: civicTeal,
           foregroundColor: Colors.white,
+          disabledBackgroundColor: civicTeal.withOpacity(.55),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+          ),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: loading
+            ? const SizedBox(
+                width: 21,
+                height: 21,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(label),
+                  if (icon != null) ...[
+                    const SizedBox(width: 8),
+                    Icon(icon, size: 19),
+                  ],
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+String? _validateEmail(String? value) {
+  final email = value?.trim() ?? '';
+  if (email.isEmpty ||
+      !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+    return 'Enter a valid email address';
+  }
+  return null;
+}
+
+void _showMessage(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(message)),
+  );
+}
+).hasMatch(value)
+                          ? 'Enter a valid 10-digit Indian mobile number'
+                          : null,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          PrimaryButton(
+            label: 'Continue',
+            loading: _loading,
+            onPressed: _loading ? null : _complete,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ForgotPasswordScreen extends StatefulWidget {
+  const ForgotPasswordScreen({super.key, this.initialEmail = ''});
+
+  final String initialEmail;
+
+  @override
+  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+}
+
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _email;
+  bool _loading = false;
+  bool _sent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _email = TextEditingController(text: widget.initialEmail);
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendResetEmail() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _loading = true);
+    try {
+      await AuthService.requestPasswordReset(email: _email.text);
+      if (mounted) setState(() => _sent = true);
+    } on AuthFlowException catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AuthScaffold(
+      showBack: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 42),
+          const Center(child: CivicLogo(size: 76)),
+          const SizedBox(height: 24),
+          const Text(
+            'Reset your password',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: civicNavy,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _sent
+                ? 'If an account exists for this email, a password reset link has been sent.'
+                : 'Enter your account email. We will send you a secure reset link.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xFF657181), height: 1.5),
+          ),
+          const SizedBox(height: 28),
+          if (!_sent) ...[
+            Form(
+              key: _formKey,
+              child: TextFormField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(
+                  hintText: 'Email address',
+                  prefixIcon: Icon(Icons.mail_outline_rounded),
+                ),
+                validator: _validateEmail,
+              ),
+            ),
+            const SizedBox(height: 20),
+            PrimaryButton(
+              label: 'Send reset link',
+              loading: _loading,
+              onPressed: _loading ? null : _sendResetEmail,
+            ),
+          ] else
+            PrimaryButton(
+              label: 'Back to login',
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class UpdatePasswordScreen extends StatefulWidget {
+  const UpdatePasswordScreen({super.key});
+
+  @override
+  State<UpdatePasswordScreen> createState() => _UpdatePasswordScreenState();
+}
+
+class _UpdatePasswordScreenState extends State<UpdatePasswordScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
+  bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
+  bool _loading = false;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    _confirmPassword.dispose();
+    super.dispose();
+  }
+
+  Future<void> _updatePassword() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _loading = true);
+    try {
+      await AuthService.updatePassword(password: _password.text);
+      final profile = await AuthService.syncProfile();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => HomeScreen(initialProfile: profile)),
+        (route) => false,
+      );
+    } on AuthFlowException catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AuthScaffold(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 42),
+          const Center(child: CivicLogo(size: 76)),
+          const SizedBox(height: 24),
+          const Text(
+            'Choose a new password',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: civicNavy,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 26),
+          Form(
+            key: _formKey,
+            child: Column(
+              children: [
+                TextFormField(
+                  controller: _password,
+                  obscureText: _obscurePassword,
+                  autofillHints: const [AutofillHints.newPassword],
+                  decoration: InputDecoration(
+                    hintText: 'New password',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    suffixIcon: IconButton(
+                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      icon: Icon(_obscurePassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined),
+                    ),
+                  ),
+                  validator: (value) => value == null || value.length < 8
+                      ? 'Use at least 8 characters'
+                      : null,
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _confirmPassword,
+                  obscureText: _obscureConfirmPassword,
+                  decoration: InputDecoration(
+                    hintText: 'Confirm new password',
+                    prefixIcon: const Icon(Icons.lock_reset_rounded),
+                    suffixIcon: IconButton(
+                      onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                      icon: Icon(_obscureConfirmPassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined),
+                    ),
+                  ),
+                  validator: (value) => value != _password.text
+                      ? 'Passwords do not match'
+                      : null,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          PrimaryButton(
+            label: 'Update password',
+            loading: _loading,
+            onPressed: _loading ? null : _updatePassword,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AuthScaffold extends StatelessWidget {
+  const AuthScaffold({
+    super.key,
+    required this.child,
+    this.showBack = false,
+  });
+
+  final Widget child;
+  final bool showBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
           children: [
-            Text(label),
-            if (icon != null) ...[
-              const SizedBox(width: 8),
-              Icon(icon, size: 19),
-            ],
+            if (showBack)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
+                ),
+              ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: child,
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -959,22 +2035,70 @@ class PrimaryButton extends StatelessWidget {
   }
 }
 
-class OrDivider extends StatelessWidget {
-  const OrDivider({super.key});
+class PrimaryButton extends StatelessWidget {
+  const PrimaryButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.loading = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
-    return const Row(
-      children: [
-        Expanded(child: Divider(color: Color(0xFFDCE4E5))),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: 14),
-          child: Text('or', style: TextStyle(color: Color(0xFF87919D))),
+    return SizedBox(
+      width: double.infinity,
+      height: 54,
+      child: FilledButton(
+        onPressed: loading ? null : onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: civicTeal,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: civicTeal.withOpacity(.55),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+          ),
         ),
-        Expanded(child: Divider(color: Color(0xFFDCE4E5))),
-      ],
+        child: loading
+            ? const SizedBox(
+                width: 21,
+                height: 21,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(label),
+                  if (icon != null) ...[
+                    const SizedBox(width: 8),
+                    Icon(icon, size: 19),
+                  ],
+                ],
+              ),
+      ),
     );
   }
+}
+
+String? _validateEmail(String? value) {
+  final email = value?.trim() ?? '';
+  if (email.isEmpty ||
+      !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+    return 'Enter a valid email address';
+  }
+  return null;
 }
 
 void _showMessage(BuildContext context, String message) {
