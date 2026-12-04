@@ -79,7 +79,7 @@ class AuthService {
     return requestLoginOtp(email: email);
   }
 
-  static Future<Map<String, dynamic>> verifyEmailOtp({
+  static Future<void> verifyEmailOtp({
     required String email,
     required String token,
   }) async {
