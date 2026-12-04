@@ -119,7 +119,7 @@ The stack is a baseline and may be adjusted as implementation and deployment req
 
 The system is intended to apply the following controls before production use:
 
-- Authenticate users and enforce role-based access for citizens, reviewers, administrators, and field teams.
+- Authenticate users with Supabase email OTP; validate JWTs on FastAPI and enforce ownership on the current citizen complaint endpoints.
 - Verify authentication tokens on the backend; do not trust client-side role claims.
 - Validate and limit uploaded files, store evidence in private object storage, and use controlled access links.
 - Restrict access to personal information and precise location data to authorised purposes.
@@ -212,7 +212,7 @@ Vite serves the dashboard at http://localhost:5173 by default. Set the backend C
 
 ### Run the mobile application
 
-The Flutter app currently includes a branded splash screen, three-step onboarding, login form, account creation form, and a six-digit OTP verification UI. The screens use the CIVIC SENSE navy, teal, mint, and gold palette and are structured for future API and design iteration.
+The Flutter app retains its branded splash screen and three-step onboarding and now has a passwordless email OTP registration/login implementation. Registration collects full name, email, and mobile number; the mobile number is profile data only and is not SMS-verified. Supabase session persistence uses Android Keystore/iOS Keychain. Live authentication still requires Supabase project, email template, SMTP, and API configuration.
 
 ```bash
 cd apps/mobile
@@ -220,7 +220,7 @@ flutter pub get
 flutter run
 ```
 
-Authentication, Google sign-in, OTP delivery/verification, and backend integration are UI placeholders and are not yet functional. The React + Vite admin and Flutter mobile applications are starter foundations and are not yet connected to a complete end-to-end production workflow.
+Email OTP delivery and verification are wired to Supabase Auth, and FastAPI JWT/profile endpoints are implemented. These integrations are not operational until a Supabase project and SMTP sender are configured and the live end-to-end flow is tested. Google sign-in and password authentication are intentionally not part of the chosen flow. The React + Vite admin and Flutter mobile applications are starter foundations and are not yet connected to a complete end-to-end production workflow.
 
 ## API foundation
 
@@ -228,7 +228,7 @@ The current backend scaffold includes:
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| `GET` | `/health` | Basic API health check |
+| `GET` | `/health` | Basic API health check |\n| `GET` | `/api/v1/me` | Read the authenticated user's profile and application role |\n| `POST` | `/api/v1/me/sync` | Idempotently initialize the authenticated user's application profile |
 | `POST` | `/api/v1/complaints` | Create a complaint |
 | `GET` | `/api/v1/complaints/{tracking_code}` | Retrieve a complaint by tracking code |
 
@@ -252,7 +252,7 @@ Refer to the interactive API documentation at `/docs` while the backend is runni
 
 - Complete citizen reporting and tracking screens.
 - Live authority dashboard, review queue, assignment, and status management.
-- Supabase token verification and role-based access control.
+- Supabase JWT signature/issuer/audience/expiry verification and initial citizen-role profile sync (implementation added; live project verification pending).
 - Evidence upload and private object storage.
 - Background job execution and notification delivery.
 - AI model training/inference, evaluation, and human-review workflow.
