@@ -1,0 +1,11 @@
+# Development checklist
+- [ ] Configure Supabase project and JWT/JWKS validation.
+- [ ] Add role-based authorization for citizen, officer and administrator.
+- [ ] Add Alembic initial migration and spatial geometry column/index.
+- [ ] Implement complaint list, filters, status and assignment endpoints.
+- [ ] Add private media upload and validation.
+- [ ] Add Redis/Celery worker and retry strategy.
+- [ ] Connect admin dashboard to API and add GIS map.
+- [ ] Implement Flutter authentication, report form, GPS/manual pin and tracking.
+- [ ] Add notifications, feedback, reopening and audit history.
+- [ ] Add tests, CI, rate limits, observability and deployment configuration.
