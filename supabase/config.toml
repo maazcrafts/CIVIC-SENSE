@@ -1,0 +1,7 @@
+project_id = "civic-sense"
+
+[api]
+enabled = true
+
+[db.seed]
+enabled = false

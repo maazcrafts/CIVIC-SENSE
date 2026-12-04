@@ -32,14 +32,14 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://civic:change-me-local@db:5432/civic_sense}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://civic:change-me-local@db:5432/civic_sense}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
     ports:
       - "8000:8000"
+    # The API uses DATABASE_URL. Redis remains a local dependency;
+    # PostgreSQL may be Supabase or the optional local db service.
     depends_on:
-      db:
-        condition: service_healthy
       redis:
         condition: service_healthy
 
