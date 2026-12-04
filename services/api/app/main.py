@@ -17,6 +17,12 @@ async def lifespan(app: FastAPI):
     # must be upgraded explicitly with Alembic.
     if settings.environment == "development" and settings.auto_create_tables:
         async with engine.begin() as connection:
+            if settings.supabase_url:
+                # The complaint model uses PostGIS geometry columns. Supabase
+                # must have the PostGIS extension available before table creation.
+                await connection.execute(
+                    text("CREATE EXTENSION IF NOT EXISTS postgis")
+                )
             await connection.run_sync(Base.metadata.create_all)
 
             # Supabase clients use the authenticated role. The API connects
