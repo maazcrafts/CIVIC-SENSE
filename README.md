@@ -109,7 +109,7 @@ Redis and Celery are planned for asynchronous processing such as notifications, 
 | Cache / task queue | Redis, Celery |
 | Authentication | Supabase Auth (integration pending) |
 | AI / machine learning | PyTorch, scikit-learn, Sentence Transformers; lightweight image models such as YOLO or MobileNet may be evaluated |
-| Maps | Google Maps or Mapbox |
+| Maps | Leaflet + OpenStreetMap or MapLibre initially; evaluate a commercial provider if needed |
 | Notifications | Firebase Cloud Messaging (FCM), SMTP/Brevo |
 | Local infrastructure | Docker Compose |
 
