@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'screens/home_screen.dart';
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const CivicSenseApp());
@@ -55,6 +57,9 @@ class CivicSenseApp extends StatelessWidget {
           ),
         ),
       ),
+      routes: {
+        '/home': (_) => const HomeScreen(),
+      },
       home: const SplashScreen(),
     );
   }
