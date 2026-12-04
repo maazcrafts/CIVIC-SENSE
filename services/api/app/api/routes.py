@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.models.complaint import Complaint
-from app.models.profile import UserRole
 from app.schemas.complaint import ComplaintCreate, ComplaintRead
 from app.security.supabase_auth import AuthenticatedUser, get_current_user
 
