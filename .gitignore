@@ -16,11 +16,10 @@ __pycache__/
 .coverage
 htmlcov/
 
-# Node / Next
+# Node / Vite
 node_modules/
-.next/
-out/
 dist/
+.vite/
 *.tsbuildinfo
 
 # Flutter / Dart
