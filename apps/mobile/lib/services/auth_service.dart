@@ -128,21 +128,6 @@ class AuthService {
     }
   }
 
-  static Future<void> requestLoginOtp({required String email}) async {
-    try {
-      await _supabase.auth.signInWithOtp(
-        email: _normalizeEmail(email),
-        shouldCreateUser: false,
-      );
-    } on AuthException catch (error) {
-      throw AuthFlowException(_friendlyAuthError(error));
-    } catch (_) {
-      throw const AuthFlowException(
-        'We could not send the verification code. Check your connection and try again.',
-      );
-    }
-  }
-
   static Future<void> resendSignupOtp({
     required String email,
   }) async {
@@ -158,10 +143,6 @@ class AuthService {
         'We could not resend the verification code. Please try again.',
       );
     }
-  }
-
-  static Future<void> resendLoginOtp({required String email}) {
-    return requestLoginOtp(email: email);
   }
 
   static Future<void> verifyEmailOtp({
