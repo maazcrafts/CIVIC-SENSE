@@ -1,53 +1,84 @@
-import logging
 from contextlib import asynccontextmanager
-from uuid import uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
+from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import router
+from app.api.auth import router as auth_router
+from app.api.routes import router as complaint_router
 from app.core.config import settings
-from app.core.error_handlers import register_exception_handlers
 from app.db.session import engine
-from app.models.complaint import Base
-
-logging.basicConfig(
-    level=logging.INFO if settings.environment == "production" else logging.DEBUG,
-    format="%(asctime)s %(levelname)s %(name)s %(message)s",
-)
+from app.models import Base
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Convenient local bootstrap. Use Alembic migrations for shared/production environments.
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    # Convenience only for local development. Shared/production databases
+    # must be upgraded explicitly with Alembic.
+    if settings.environment == "development" and settings.auto_create_tables:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+
+            # Supabase clients use the authenticated role. The API connects
+            # server-side and remains responsible for profile writes.
+            if settings.supabase_url:
+                await connection.execute(
+                    text("ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY")
+                )
+                await connection.execute(
+                    text("ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY")
+                )
+                await connection.execute(text("""
+                    DO $
+                    BEGIN
+                      IF NOT EXISTS (
+                        SELECT 1 FROM pg_policies
+                        WHERE schemaname = 'public'
+                          AND tablename = 'profiles'
+                          AND policyname = 'profiles_select_own'
+                      ) THEN
+                        CREATE POLICY profiles_select_own
+                          ON public.profiles FOR SELECT TO authenticated
+                          USING (auth.uid() = id);
+                      END IF;
+                      IF NOT EXISTS (
+                        SELECT 1 FROM pg_policies
+                        WHERE schemaname = 'public'
+                          AND tablename = 'profiles'
+                          AND policyname = 'profiles_update_own'
+                      ) THEN
+                        CREATE POLICY profiles_update_own
+                          ON public.profiles FOR UPDATE TO authenticated
+                          USING (auth.uid() = id)
+                          WITH CHECK (auth.uid() = id);
+                      END IF;
+                      IF NOT EXISTS (
+                        SELECT 1 FROM pg_policies
+                        WHERE schemaname = 'public'
+                          AND tablename = 'user_roles'
+                          AND policyname = 'user_roles_select_own'
+                      ) THEN
+                        CREATE POLICY user_roles_select_own
+                          ON public.user_roles FOR SELECT TO authenticated
+                          USING (auth.uid() = user_id);
+                      END IF;
+                    END
+                    $;
+                """))
     yield
     await engine.dispose()
 
 
-app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
-register_exception_handlers(app)
-
-
-@app.middleware("http")
-async def attach_request_id(request: Request, call_next):
-    request_id = request.headers.get("X-Request-ID") or str(uuid4())
-    request.state.request_id = request_id
-    response = await call_next(request)
-    response.headers["X-Request-ID"] = request_id
-    return response
-
-
+app = FastAPI(title=settings.app_name, version="0.2.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["X-Request-ID"],
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
-app.include_router(router, prefix="/api/v1")
+app.include_router(auth_router, prefix="/api/v1")
+app.include_router(complaint_router, prefix="/api/v1")
 
 
 @app.get("/health")
