@@ -93,7 +93,7 @@ Redis and Celery are planned for asynchronous processing such as notifications, 
 | FastAPI backend | API endpoints, validation, and business logic |
 | PostgreSQL + PostGIS | Complaint records and geospatial queries |
 | Redis + Celery | Planned background jobs and task processing |
-| Supabase Auth | Planned identity provider integration |
+| Supabase Auth | Email OTP integration implemented; project configuration pending |
 | AI services | Planned classification, duplicate detection, and recommendations |
 | Maps provider | Map display and location selection |
 | FCM / email provider | Planned status notifications |
@@ -107,7 +107,7 @@ Redis and Celery are planned for asynchronous processing such as notifications, 
 | Backend API | Python, FastAPI |
 | Database | PostgreSQL, PostGIS |
 | Cache / task queue | Redis, Celery |
-| Authentication | Supabase Auth (integration pending) |
+| Authentication | Supabase Auth email OTP (live configuration pending) |
 | AI / machine learning | PyTorch, scikit-learn, Sentence Transformers; lightweight image models such as YOLO or MobileNet may be evaluated |
 | Maps | Leaflet + OpenStreetMap or MapLibre initially; evaluate a commercial provider if needed |
 | Notifications | Firebase Cloud Messaging (FCM), SMTP/Brevo |
