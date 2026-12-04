@@ -53,7 +53,6 @@ def downgrade() -> None:
 ",
             name="ck_profiles_mobile_e164",
         ),
-        sa.UniqueConstraint("email", name="uq_profiles_email"),
     )
     op.create_index("ix_profiles_email", "profiles", ["email"], unique=True)
 
