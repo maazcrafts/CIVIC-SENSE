@@ -11,7 +11,7 @@ from app.schemas.auth import ProfileRead
 from app.security.supabase_auth import AuthenticatedUser, get_current_user
 
 router = APIRouter(tags=["authentication"])
-_E164_PATTERN = re.compile(r"^\\+[1-9][0-9]{7,14}$")
+_E164_PATTERN = re.compile(r"^\+[1-9][0-9]{7,14}$")
 
 
 async def _profile_response(db: AsyncSession, user_id) -> ProfileRead:
