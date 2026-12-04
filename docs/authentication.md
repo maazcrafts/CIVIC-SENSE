@@ -52,14 +52,18 @@ The trigger requires `full_name` and a valid E.164 `mobile_number` in Supabase A
 
 ### Local PostgreSQL development
 
-The local Docker PostgreSQL database does not contain Supabase's `auth.users` schema. For local development, use the Alembic migration instead:
+The Docker Compose development database does not contain Supabase's `auth.users` schema.
+
+For a clean local development database, the existing development-only SQLAlchemy bootstrap creates the complaint, profile, and role tables when `ENVIRONMENT=development` and `AUTO_CREATE_TABLES=true` (the value in the root `.env.example`). This is the simplest local path.
+
+If you have an existing local database where the complaint table already exists but the new profile/role tables do not, set `AUTO_CREATE_TABLES=false` and apply the Alembic auth migration:
 
 ```bash
 cd services/api
 alembic upgrade head
 ```
 
-Do not run the Alembic auth-table migration and the Supabase SQL migration against the same database as separate table-creation migrations. Use the Supabase SQL migration for the hosted Supabase database, and Alembic for the standalone local PostgreSQL database. In production, apply reviewed migrations explicitly and set `AUTO_CREATE_TABLES=false`.
+Do not run that Alembic migration after the development bootstrap has already created `profiles` and `user_roles`. Do not apply both the Alembic and Supabase table-creation migrations to the same database. For the hosted Supabase database, use the Supabase SQL migration above. In production, set `ENVIRONMENT=production` and `AUTO_CREATE_TABLES=false`.
 
 ## 3. Configure FastAPI
 
