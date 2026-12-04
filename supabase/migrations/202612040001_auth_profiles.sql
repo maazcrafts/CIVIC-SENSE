@@ -44,7 +44,8 @@ BEGIN
     supplied_mobile := NEW.raw_user_meta_data ->> 'mobile_number';
 
     IF supplied_name IS NULL OR supplied_mobile IS NULL
-       OR supplied_mobile !~ '^\+[1-9][0-9]{7,14}        RAISE EXCEPTION 'CIVIC SENSE registration requires a full name and valid mobile number';
+       OR supplied_mobile !~ '^\+[1-9][0-9]{7,14}$' THEN
+        RAISE EXCEPTION 'CIVIC SENSE registration requires a full name and valid mobile number';
     END IF;
 
     INSERT INTO public.profiles (id, email, full_name, mobile_number)
