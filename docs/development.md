@@ -13,6 +13,6 @@
 
 ## Admin dashboard
 
-The authority dashboard uses React, TypeScript and Vite. It is a client-side application and communicates with FastAPI over HTTP. Configure `VITE_API_BASE_URL` in a local `.env` file (see `.env.example` at the repository root for backend configuration; a dashboard-specific `.env.example` can be added when API integration is implemented). Do not put service-role keys or other secrets in `VITE_*` variables: Vite exposes these values to browser code.
+The authority dashboard uses React, TypeScript and Vite. It is a client-side application and communicates with FastAPI over HTTP. Copy `apps/admin/.env.example` to `apps/admin/.env.local` and configure `VITE_API_BASE_URL`. Do not put service-role keys or other secrets in `VITE_*` variables: Vite exposes these values to browser code.
 
 Use the FastAPI backend as the enforcement point for authentication, role permissions and data access. Frontend route guards improve navigation but are not a security boundary.
