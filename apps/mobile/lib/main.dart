@@ -331,16 +331,16 @@ class CivicIllustration extends StatelessWidget {
           Positioned(
             bottom: 25,
             left: 12,
-            child: Icon(Icons.park_rounded, size: 72, color: civicTeal.withValues(alpha: .35)),
+            child: Icon(Icons.park_rounded, size: 72, color: civicTeal.withOpacity(.35)),
           ),
           Positioned(
             bottom: 22,
             right: 12,
-            child: Icon(Icons.park_rounded, size: 84, color: civicTeal.withValues(alpha: .28)),
+            child: Icon(Icons.park_rounded, size: 84, color: civicTeal.withOpacity(.28)),
           ),
           Positioned(
             top: 36,
-            child: Icon(Icons.location_city_rounded, size: 150, color: civicNavy.withValues(alpha: .88)),
+            child: Icon(Icons.location_city_rounded, size: 150, color: civicNavy.withOpacity(.88)),
           ),
           Positioned(
             top: 75,
@@ -358,7 +358,7 @@ class CivicIllustration extends StatelessWidget {
                 border: Border.all(color: Colors.white, width: 7),
                 boxShadow: [
                   BoxShadow(
-                    color: civicNavy.withValues(alpha: .10),
+                    color: civicNavy.withOpacity(.10),
                     blurRadius: 22,
                     offset: const Offset(0, 8),
                   ),
@@ -698,7 +698,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   @override
   Widget build(BuildContext context) {
     final phone = widget.phone.length > 4
-        ? '${widget.phone.substring(0, widget.phone.length - 4).replaceAll(RegExp(r'\\d'), '•')}${widget.phone.substring(widget.phone.length - 4)}'
+        ? '${widget.phone.substring(0, widget.phone.length - 4).replaceAll(RegExp(r'\d'), '•')}${widget.phone.substring(widget.phone.length - 4)}'
         : widget.phone;
     return AuthScaffold(
       showBack: true,
