@@ -1,138 +1,108 @@
-# CIVIC SENSE authentication setup
+# CIVIC SENSE authentication
 
-This repository implements passwordless email OTP authentication for the citizen app.
+## Authentication flow
 
-## Authentication contract
+- Registration uses full name, Indian mobile number, email address, password, and confirm password.
+- Supabase Auth stores and verifies the email/password credentials.
+- New registrations receive a six-digit email verification code. The app verifies it with Supabase using the signup OTP type.
+- Mobile number is profile information only. No SMS or phone verification is requested.
+- Login uses email + password.
+- Google sign-in uses Supabase OAuth. A first-time Google user is asked to provide a mobile number before the profile is created.
+- Forgot password sends a Supabase recovery email; the app handles the password-recovery event and lets the user set a new password.
+- Every new account receives the `citizen` role from the backend. The client cannot choose or elevate its role.
+- FastAPI validates Supabase JWT signature, issuer, audience, expiry, and authenticated role.
+- The Supabase session is stored with `flutter_secure_storage` using Android Keystore / iOS Keychain.
 
-- Registration requires full name, email address, and an Indian mobile number.
-- The mobile number is stored in E.164 format (for example, `+919876543210`).
-- The mobile number is profile information only. It is not verified and is never sent an SMS.
-- Supabase Auth sends and verifies the six-digit email OTP.
-- Login also uses email OTP. There are no passwords, SMS codes, or Google sign-in paths.
-- Every new account receives the `citizen` application role.
-- The client cannot choose or modify its application role.
-- FastAPI verifies Supabase access-token signatures, issuer, audience, expiry, and authenticated role.
-- The Supabase access/refresh session is stored using Android Keystore or iOS Keychain through `flutter_secure_storage`.
-
-## 1. Configure Supabase Auth
-
-Create a Supabase project and record:
-
-- Project URL.
-- Publishable key or legacy anon key.
-
-Do not use the service-role/secret key in Flutter, a `VITE_*` variable, or any other public client configuration.
+## 1. Supabase Auth dashboard
 
 In Supabase Dashboard:
 
-1. Open **Authentication → Providers → Email** and enable email authentication.
-2. Use email OTP for sign-in. The app calls `signInWithOtp` and verifies with `OtpType.email`.
-3. Set the OTP length to six digits and choose a suitable expiry.
-4. In the email template used for OTP sign-in, render the token using `{{ .Token }}`. Do not configure the app around a magic-link-only template.
-5. Configure a production SMTP provider before inviting real users. Verify the sender domain and its SPF/DKIM records; publish DMARC according to the mail provider's guidance.
-6. Keep Supabase Auth rate limits enabled. The mobile UI adds a resend cooldown, but the provider's server-side rate limits are the security boundary.
-7. Do not configure phone/SMS authentication for this flow.
+1. Open **Authentication → Providers → Email** and enable email/password sign-in.
+2. Enable email confirmation.
+3. In the **Confirm signup** email template, include the six-digit token using `{{ .Token }}`. The Flutter app expects a six-digit signup OTP, not a magic-link-only email.
+4. Configure Custom SMTP using the Resend SMTP host, port, username, and password. The app's signup and password-reset emails are sent by Supabase Auth through this SMTP configuration.
+5. Verify the sender domain in Resend and use a sender address on that verified domain.
+6. Keep Supabase's server-side rate limits enabled. The app adds a resend cooldown, but provider rate limits remain the security boundary.
+7. Do not enable phone/SMS authentication for this flow.
 
-The Supabase default email sender is suitable only for limited testing and may be rate-limited. A real delivery test is not complete until the project's SMTP and email template are configured.
+The `EMAIL_PROVIDER`, `EMAIL_FROM`, and `RESEND_API_KEY` variables used by a separate application are not consumed by this CIVIC SENSE authentication flow. Supabase Auth uses the SMTP settings configured in its dashboard.
 
-## 2. Apply the Supabase database migration
+## 2. Google OAuth and app redirects
 
-Apply `supabase/migrations/202612040001_auth_profiles.sql` to the Supabase project's PostgreSQL database using the Supabase SQL Editor or your linked Supabase CLI workflow.
+- Keep Google enabled under **Authentication → Providers → Google** and store the Google OAuth Client ID and Client Secret there.
+- In Google Cloud, the Authorized redirect URI must be the exact callback URL shown by Supabase for its Google provider. It is not the mobile app's redirect URI.
+- Add these app redirect URLs to **Authentication → URL Configuration → Redirect URLs**:
+  - `civicsense://login-callback/`
+  - `civicsense://reset-password/`
+- The Android/iOS application must register the `civicsense` URL scheme so Supabase can return OAuth and password-recovery sessions to the app. The native Android/iOS platform project files are not currently tracked in this repository; the matching intent-filter / URL-scheme entries must be added to the generated platform projects before Google OAuth and in-app password recovery can be considered end-to-end tested.
 
-The migration creates:
+## 3. Environment variables
 
-- `public.profiles`, linked to `auth.users`.
-- `public.user_roles`, with the allowed roles constrained to citizen, department staff, and super-admin.
-- An Auth trigger that creates the profile and grants only the citizen role.
-- An email-change trigger to keep the profile email synchronized.
-- RLS policies that let users read/update their own profile and read their own role.
-- No client-side policy for granting or changing roles.
+### Backend root `.env`
 
-The trigger requires `full_name` and a valid E.164 `mobile_number` in Supabase Auth user metadata. The Flutter registration flow sends both values.
-
-### Local PostgreSQL development
-
-The Docker Compose development database does not contain Supabase's `auth.users` schema.
-
-For a clean local development database, the existing development-only SQLAlchemy bootstrap creates the complaint, profile, and role tables when `ENVIRONMENT=development` and `AUTO_CREATE_TABLES=true` (the value in the root `.env.example`). This is the simplest local path.
-
-If you have an existing local database where the complaint table already exists but the new profile/role tables do not, set `AUTO_CREATE_TABLES=false` and apply the Alembic auth migration:
-
-```bash
-cd services/api
-alembic upgrade head
-```
-
-Do not run that Alembic migration after the development bootstrap has already created `profiles` and `user_roles`. Do not apply both the Alembic and Supabase table-creation migrations to the same database. For the hosted Supabase database, use the Supabase SQL migration above. In production, set `ENVIRONMENT=production` and `AUTO_CREATE_TABLES=false`.
-
-## 3. Configure FastAPI
-
-Set these server-side variables in the API environment:
+Required by FastAPI:
 
 ```env
-ENVIRONMENT=production
-AUTO_CREATE_TABLES=false
-DATABASE_URL=postgresql+psycopg://<user>:<password>@<host>:5432/<database>
+DATABASE_URL=postgresql+asyncpg://<user>:<password>@<session-pooler-host>:5432/postgres?sslmode=require
 SUPABASE_URL=https://<project-ref>.supabase.co
 SUPABASE_JWKS_URL=https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
-SUPABASE_JWT_SECRET=
+SUPABASE_JWT_SECRET=<legacy-hs256-secret>
 ```
 
-The JWKS URL is derived from `SUPABASE_URL` when `SUPABASE_JWKS_URL` is omitted. Prefer Supabase asymmetric JWT signing keys (ES256/RS256). `SUPABASE_JWT_SECRET` is only for legacy HS256 projects and should not be populated when asymmetric signing is used.
+- The current Supabase project uses HS256, so the backend verifies tokens with `SUPABASE_JWT_SECRET`. The JWKS URL is retained for future asymmetric signing but is not used for HS256 tokens.
+- Keep the JWT secret and database password in the backend environment only. Never put either in Flutter or GitHub.
+- The async SQLAlchemy engine accepts `postgresql+asyncpg://` and normalizes older `postgresql+psycopg://` values automatically.
+- Use the Supabase Session Pooler URI. Do not paste the database password into chat or commit `.env`.
 
-The backend database must point to the same Supabase PostgreSQL project in production so the Auth trigger-created profiles and application queries use the same records. Use the SQLAlchemy `postgresql+psycopg://` driver prefix shown above (the API uses psycopg v3); do not paste a plain `postgresql://` URI unchanged. The standalone local Docker database is supported for development.
+### Flutter `apps/mobile/env.json`
 
-Do not log bearer tokens or place database credentials, signing secrets, or service-role keys in client applications.
+Copy `apps/mobile/env.example.json` to `apps/mobile/env.json` and fill:
 
-## 4. Run the Flutter app
+- `SUPABASE_URL`: the project URL.
+- `SUPABASE_ANON_KEY`: the Supabase publishable key (the legacy anon key also works).
+- `API_BASE_URL`: the FastAPI base URL reachable from the device. Android emulator uses `http://10.0.2.2:8000`; a physical phone needs the computer's LAN IP.
 
-From `apps/mobile`:
+The local `apps/mobile/env.json` file is git-ignored. Run Flutter with:
 
 ```bash
+cd apps/mobile
 flutter pub get
-flutter run \
-  --dart-define=SUPABASE_URL=https://<project-ref>.supabase.co \
-  --dart-define=SUPABASE_ANON_KEY=<publishable-or-anon-key> \
-  --dart-define=API_BASE_URL=http://<computer-lan-ip>:8000
+flutter run --dart-define-from-file=env.json
 ```
 
-Use a reachable LAN address for a physical phone. `localhost` on the phone refers to the phone itself, not the development computer. For production, use an HTTPS API URL.
+Never use the Supabase secret/service-role key in the mobile app.
 
-Only the Supabase publishable/anon key belongs in the Flutter app. It is not a secret; database access is controlled by RLS. Never pass a service-role key to `--dart-define`.
+## 4. Database and API
 
-## 5. API contract
+- In development, when `ENVIRONMENT=development` and `AUTO_CREATE_TABLES=true`, FastAPI creates the complaint, profile, and role tables. With a Supabase URL configured, it enables PostGIS and applies RLS policies for users to read/update only their own profile and read their own role.
+- For production, set `ENVIRONMENT=production`, set `AUTO_CREATE_TABLES=false`, and apply the versioned Supabase SQL migration at `supabase/migrations/202612040001_auth_profiles.sql` before deploying the API.
+- The migration creates `profiles` and `user_roles`, applies RLS, and provisions the `citizen` role only. The Google OAuth trigger deliberately leaves profiles without a mobile number for the authenticated profile-completion endpoint.
+- FastAPI's `POST /api/v1/me/sync` is idempotent. It uses signed Supabase user metadata for email registrations; for a first-time Google user, it accepts the missing name/mobile values from the authenticated session's profile-completion screen. It never accepts a role from the client.
+- The API database connection uses the Supabase project database in hosted deployments. Redis remains a local Compose dependency.
 
-All endpoints below require a valid Supabase access token except `GET /health`.
+## 5. Authentication API
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| `GET` | `/health` | API health |
-| `GET` | `/api/v1/me` | Read the authenticated user's profile and application role |
-| `POST` | `/api/v1/me/sync` | Idempotently create a local app profile after verified login |
-| `POST` | `/api/v1/complaints` | Create a complaint as the authenticated citizen |
-| `GET` | `/api/v1/complaints/{tracking_code}` | Retrieve only the authenticated citizen's complaint |
+| GET | `/health` | API health |
+| GET | `/api/v1/me` | Read the authenticated user's profile and role |
+| POST | `/api/v1/me/sync` | Idempotently create/synchronize the profile after verified sign-in |
 
-The app sends `Authorization: Bearer <supabase-access-token>`. FastAPI validates the JWT and derives the user ID from its signed `sub` claim. It does not accept a user ID or role from the request body.
+The app sends `Authorization: Bearer <supabase-access-token>`. FastAPI derives the user ID from the verified JWT `sub` claim; it does not trust a user ID or role supplied by the client.
 
-`POST /api/v1/me/sync` reads the signed `user_metadata` claim only when creating a missing profile. It never reads a role from user metadata and never upgrades a user's role. The database trigger creates the profile and citizen role on the hosted Supabase database; the sync endpoint is idempotent and also supports the standalone local development database.
+## 6. Verification checklist
 
-## 6. End-to-end verification
+Before production release, test with a real Supabase project and a real inbox:
 
-Before calling authentication ready, verify all of the following with a real Supabase project and a real inbox:
-
-- [ ] Registration accepts full name, valid Indian mobile number, and email.
-- [ ] Registration sends a real six-digit email OTP.
-- [ ] The mobile number does not trigger an SMS request.
-- [ ] Correct OTP creates/authenticates the user.
-- [ ] Incorrect and expired OTPs are rejected.
-- [ ] Resend works and provider rate limits are respected.
-- [ ] The database creates one profile and one citizen role.
-- [ ] Duplicate registration does not create duplicate profiles or roles.
-- [ ] Existing users can request and verify a login OTP.
-- [ ] Session survives app restart and is restored from secure storage.
-- [ ] Logout clears the local session.
-- [ ] Missing, malformed, expired, wrong-issuer, wrong-audience, and wrong-signature JWTs are rejected by FastAPI.
-- [ ] A citizen cannot read another citizen's complaint by guessing its tracking code.
-- [ ] Client requests cannot grant staff or super-admin roles.
-
-A successful Flutter build alone does not prove email delivery or backend JWT verification. Those require a configured Supabase project and live end-to-end tests.
+- [ ] Register with name, Indian mobile, email, password, and matching confirmation.
+- [ ] Receive a real six-digit email OTP and verify it.
+- [ ] Confirm no SMS is sent or requested.
+- [ ] Confirm the profile and citizen role are created exactly once.
+- [ ] Log in with the registered email and password.
+- [ ] Reject wrong passwords and unverified email accounts.
+- [ ] Resend signup code with provider rate limits respected.
+- [ ] Complete Google OAuth on a real Android/iOS build after native deep links are configured.
+- [ ] Complete password reset from email through the app's recovery screen.
+- [ ] Confirm sessions persist after app restart and sign-out clears the local session.
+- [ ] Confirm the backend rejects expired, wrong-issuer, wrong-audience, wrong-signature, and non-authenticated JWTs.
+- [ ] Confirm RLS prevents one user from reading or changing another user's profile or role.
