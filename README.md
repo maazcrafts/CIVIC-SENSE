@@ -80,7 +80,7 @@ AI recommendations should be explainable where practical, monitored for errors a
 
 The intended high-level flow is:
 
-`Flutter citizen app / Next.js authority dashboard → FastAPI services → PostgreSQL + PostGIS`
+`Flutter citizen app / React + Vite authority dashboard → FastAPI services → PostgreSQL + PostGIS`
 
 Redis and Celery are planned for asynchronous processing such as notifications, image analysis, and other background tasks. External services may provide authentication, maps, push notifications, and private evidence storage.
 
@@ -89,7 +89,7 @@ Redis and Celery are planned for asynchronous processing such as notifications, 
 | Component | Responsibility |
 |---|---|
 | Flutter mobile app | Citizen reporting, tracking, and feedback |
-| Next.js web app | Authority review and operational dashboard |
+| React + Vite web app | Authority review and operational dashboard |
 | FastAPI backend | API endpoints, validation, and business logic |
 | PostgreSQL + PostGIS | Complaint records and geospatial queries |
 | Redis + Celery | Planned background jobs and task processing |
@@ -103,7 +103,7 @@ Redis and Celery are planned for asynchronous processing such as notifications, 
 | Layer | Technology |
 |---|---|
 | Citizen application | Flutter, Dart |
-| Authority dashboard | Next.js, TypeScript |
+| Authority dashboard | React, TypeScript, Vite |
 | Backend API | Python, FastAPI |
 | Database | PostgreSQL, PostGIS |
 | Cache / task queue | Redis, Celery |
@@ -135,7 +135,7 @@ These are implementation requirements, not a claim that all controls are already
 ```text
 CIVIC-SENSE/
 ├── apps/
-│   ├── admin/          # Next.js authority dashboard foundation
+│   ├── admin/          # React + Vite authority dashboard foundation
 │   └── mobile/         # Flutter citizen app foundation
 ├── services/
 │   └── api/            # FastAPI backend
@@ -153,7 +153,7 @@ CIVIC-SENSE/
 
 - Docker and Docker Compose
 - Python 3.11 or a compatible version supported by the API dependencies
-- Node.js and npm for the admin app
+- Node.js >=20.19.0 and npm for the admin app (Vite 8 requirement)
 - Flutter SDK for the mobile app
 
 ### Start backend infrastructure
@@ -200,11 +200,15 @@ The API requires a correctly configured database connection. See `.env.example` 
 
 ### Run the admin dashboard
 
+The authority console uses React, TypeScript and Vite. It runs as a client-side application and calls the FastAPI backend; authentication and role enforcement must be implemented by the backend.
+
 ```bash
 cd apps/admin
 npm install
 npm run dev
 ```
+
+Vite serves the dashboard at http://localhost:5173 by default. Set the backend CORS origin to `http://localhost:5173` for local development. Do not place private keys or Supabase service-role credentials in `VITE_*` variables because Vite exposes them to browser code.
 
 ### Run the mobile application
 
@@ -214,7 +218,7 @@ flutter pub get
 flutter run
 ```
 
-The admin and mobile applications are starter foundations and are not yet connected to a complete end-to-end production workflow.
+The React + Vite admin and Flutter mobile applications are starter foundations and are not yet connected to a complete end-to-end production workflow.
 
 ## API foundation
 
@@ -238,7 +242,7 @@ Refer to the interactive API documentation at `/docs` while the backend is runni
 - FastAPI application scaffold and basic complaint endpoints.
 - SQLAlchemy complaint model and asynchronous database session setup.
 - PostgreSQL/PostGIS and Redis services in Docker Compose.
-- Minimal Next.js admin application foundation.
+- Minimal React + Vite admin application foundation.
 - Minimal Flutter application foundation.
 - Environment-variable example and development documentation.
 
