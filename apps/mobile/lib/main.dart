@@ -164,7 +164,6 @@ class _ConfigurationMessage extends StatelessWidget {
   }
 }
 
-
 class AuthFlowListener extends StatefulWidget {
   const AuthFlowListener({super.key, required this.child});
 
@@ -205,7 +204,8 @@ class _AuthFlowListenerState extends State<AuthFlowListener> {
         final profile = await AuthService.syncProfile();
         if (!mounted) return;
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => HomeScreen(initialProfile: profile)),
+          MaterialPageRoute(
+              builder: (_) => HomeScreen(initialProfile: profile)),
           (route) => false,
         );
       } on AuthFlowException catch (error) {
@@ -217,7 +217,8 @@ class _AuthFlowListenerState extends State<AuthFlowListener> {
           Navigator.of(context).pushAndRemoveUntil(
             MaterialPageRoute(
               builder: (_) => CompleteProfileScreen(
-                initialName: (metadata['full_name'] ?? metadata['name'] ?? '').toString(),
+                initialName: (metadata['full_name'] ?? metadata['name'] ?? '')
+                    .toString(),
               ),
             ),
             (route) => false,
@@ -451,9 +452,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     width: _page == index ? 22 : 8,
                     height: 8,
                     decoration: BoxDecoration(
-                      color: _page == index
-                          ? civicTeal
-                          : const Color(0xFFD4DEDE),
+                      color:
+                          _page == index ? civicTeal : const Color(0xFFD4DEDE),
                       borderRadius: BorderRadius.circular(20),
                     ),
                   ),
@@ -672,7 +672,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     hintText: 'Password',
                     prefixIcon: const Icon(Icons.lock_outline_rounded),
                     suffixIcon: IconButton(
-                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      onPressed: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
                       icon: Icon(_obscurePassword
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined),
@@ -693,7 +694,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   ? null
                   : () => Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => ForgotPasswordScreen(initialEmail: _email.text),
+                          builder: (_) =>
+                              ForgotPasswordScreen(initialEmail: _email.text),
                         ),
                       ),
               child: const Text('Forgot password?'),
@@ -713,7 +715,8 @@ class _LoginScreenState extends State<LoginScreen> {
             style: OutlinedButton.styleFrom(
               foregroundColor: civicNavy,
               minimumSize: const Size.fromHeight(50),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13)),
             ),
           ),
           const SizedBox(height: 22),
@@ -788,15 +791,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         password: _password.text,
       );
       if (!mounted) return;
-      if (AuthService.isSignedIn) {
-        final profile = await AuthService.syncProfile();
-        if (!mounted) return;
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => HomeScreen(initialProfile: profile)),
-          (route) => false,
-        );
-        return;
-      }
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => OtpVerificationScreen(
@@ -874,7 +868,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                     prefixIcon: Icon(Icons.call_outlined),
                   ),
                   validator: (value) {
-                    if (value == null || !RegExp(r'^[6-9][0-9]{9}$').hasMatch(value)) {
+                    if (value == null ||
+                        !RegExp(r'^[6-9][0-9]{9}$').hasMatch(value)) {
                       return 'Enter a valid 10-digit Indian mobile number';
                     }
                     return null;
@@ -902,7 +897,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                     hintText: 'Password',
                     prefixIcon: const Icon(Icons.lock_outline_rounded),
                     suffixIcon: IconButton(
-                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      onPressed: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
                       icon: Icon(_obscurePassword
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined),
@@ -921,15 +917,21 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                     hintText: 'Confirm password',
                     prefixIcon: const Icon(Icons.lock_reset_rounded),
                     suffixIcon: IconButton(
-                      onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                      onPressed: () => setState(() =>
+                          _obscureConfirmPassword = !_obscureConfirmPassword),
                       icon: Icon(_obscureConfirmPassword
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined),
                     ),
                   ),
-                  validator: (value) => value != _password.text
-                      ? 'Passwords do not match'
-                      : null,
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return 'Confirm your password';
+                    }
+                    return value != _password.text
+                        ? 'Passwords do not match'
+                        : null;
+                  },
                   onFieldSubmitted: (_) => _createAccount(),
                 ),
               ],
@@ -938,7 +940,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           const SizedBox(height: 10),
           const Text(
             'Your mobile number is profile information only. No SMS or phone verification is used.',
-            style: TextStyle(color: Color(0xFF778391), fontSize: 11, height: 1.4),
+            style:
+                TextStyle(color: Color(0xFF778391), fontSize: 11, height: 1.4),
           ),
           const SizedBox(height: 22),
           PrimaryButton(
@@ -953,7 +956,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
               children: [
                 const Text('Already have an account? '),
                 TextButton(
-                  onPressed: _loading ? null : () => Navigator.of(context).pop(),
+                  onPressed:
+                      _loading ? null : () => Navigator.of(context).pop(),
                   child: const Text(
                     'Log In',
                     style: TextStyle(
@@ -1071,114 +1075,119 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return AuthScaffold(
-      showBack: !_verified,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 38),
-          const Center(
-            child: CircleAvatar(
-              radius: 54,
-              backgroundColor: civicMint,
-              child: Icon(
-                Icons.mark_email_read_outlined,
-                size: 58,
-                color: civicTeal,
+    return PopScope(
+      canPop: !_verified,
+      child: AuthScaffold(
+        showBack: !_verified,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 38),
+            const Center(
+              child: CircleAvatar(
+                radius: 54,
+                backgroundColor: civicMint,
+                child: Icon(
+                  Icons.mark_email_read_outlined,
+                  size: 58,
+                  color: civicTeal,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 28),
-          Text(
-            _verified ? 'Email Verified' : 'Check Your Email',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: civicNavy,
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            _verified
-                ? 'Your email is verified. Finish setting up your secure account.'
-                : 'Enter the 6-digit code sent to',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Color(0xFF657181), height: 1.45),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            widget.email,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: civicNavy, fontWeight: FontWeight.w800),
-          ),
-          if (!_verified) ...[
-            const SizedBox(height: 30),
-            Form(
-              key: _formKey,
-              child: TextFormField(
-                controller: _code,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                maxLength: 6,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
-                ],
-                style: const TextStyle(
-                  color: civicNavy,
-                  fontSize: 25,
-                  letterSpacing: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-                decoration: const InputDecoration(
-                  hintText: '------',
-                  counterText: '',
-                  contentPadding: EdgeInsets.symmetric(vertical: 18),
-                ),
-                validator: (value) =>
-                    value == null || !RegExp(r'^[0-9]{6}$').hasMatch(value)
-                        ? 'Enter the 6-digit code'
-                        : null,
-                onFieldSubmitted: (_) => _verifyOrRetrySetup(),
+            const SizedBox(height: 28),
+            Text(
+              _verified ? 'Email Verified' : 'Check Your Email',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: civicNavy,
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
               ),
             ),
-            const SizedBox(height: 15),
-            Center(
-              child: TextButton(
-                onPressed: _resendSeconds == 0 && !_loading
-                    ? _resendCode
-                    : null,
-                child: Text(
-                  _resendSeconds == 0
-                      ? 'Resend code'
-                      : 'Resend code in $_resendSeconds seconds',
+            const SizedBox(height: 10),
+            Text(
+              _verified
+                  ? 'Your email is verified. Finish setting up your secure account.'
+                  : 'A six-digit verification code was sent to this address. Enter it below.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF657181), height: 1.45),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              widget.email,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  color: civicNavy, fontWeight: FontWeight.w800),
+            ),
+            if (!_verified) ...[
+              const SizedBox(height: 30),
+              Form(
+                key: _formKey,
+                child: TextFormField(
+                  controller: _code,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  maxLength: 6,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
                   style: const TextStyle(
-                    color: civicTeal,
-                    fontWeight: FontWeight.w700,
+                    color: civicNavy,
+                    fontSize: 25,
+                    letterSpacing: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                  decoration: const InputDecoration(
+                    hintText: '------',
+                    counterText: '',
+                    contentPadding: EdgeInsets.symmetric(vertical: 18),
+                  ),
+                  validator: (value) =>
+                      value == null || !RegExp(r'^[0-9]{6}$').hasMatch(value)
+                          ? 'Enter the 6-digit code'
+                          : null,
+                  onFieldSubmitted: (_) => _verifyOrRetrySetup(),
+                ),
+              ),
+              const SizedBox(height: 15),
+              Center(
+                child: TextButton(
+                  onPressed:
+                      _resendSeconds == 0 && !_loading ? _resendCode : null,
+                  child: Text(
+                    _resendSeconds == 0
+                        ? 'Resend code'
+                        : 'Resend code in $_resendSeconds seconds',
+                    style: const TextStyle(
+                      color: civicTeal,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ] else ...[
-            const SizedBox(height: 28),
-            const Icon(Icons.verified_rounded, color: civicTeal, size: 42),
-            const SizedBox(height: 12),
-            const Text(
-              'Your verification is complete. If profile setup was interrupted, retry it below.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFF657181), height: 1.45),
+            ] else ...[
+              const SizedBox(height: 28),
+              const Icon(Icons.verified_rounded, color: civicTeal, size: 42),
+              const SizedBox(height: 12),
+              const Text(
+                'Your verification is complete. If profile setup was interrupted, retry it below.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFF657181), height: 1.45),
+              ),
+            ],
+            const SizedBox(height: 20),
+            PrimaryButton(
+              label: _verified
+                  ? 'Retry account setup'
+                  : 'Verify and create account',
+              loading: _loading,
+              onPressed: _loading ? null : _verifyOrRetrySetup,
             ),
           ],
-          const SizedBox(height: 20),
-          PrimaryButton(
-            label: _verified ? 'Retry account setup' : 'Verify and create account',
-            loading: _loading,
-            onPressed: _loading ? null : _verifyOrRetrySetup,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1320,7 +1329,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-
 class CompleteProfileScreen extends StatefulWidget {
   const CompleteProfileScreen({super.key, this.initialName = ''});
 
@@ -1422,10 +1430,10 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                     prefixText: '+91  ',
                     prefixIcon: Icon(Icons.call_outlined),
                   ),
-                  validator: (value) =>
-                      value == null || !RegExp(r'^[6-9][0-9]{9}$').hasMatch(value)
-                          ? 'Enter a valid 10-digit Indian mobile number'
-                          : null,
+                  validator: (value) => value == null ||
+                          !RegExp(r'^[6-9][0-9]{9}$').hasMatch(value)
+                      ? 'Enter a valid 10-digit Indian mobile number'
+                      : null,
                 ),
               ],
             ),
@@ -1612,7 +1620,8 @@ class _UpdatePasswordScreenState extends State<UpdatePasswordScreen> {
                     hintText: 'New password',
                     prefixIcon: const Icon(Icons.lock_outline_rounded),
                     suffixIcon: IconButton(
-                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      onPressed: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
                       icon: Icon(_obscurePassword
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined),
@@ -1630,15 +1639,15 @@ class _UpdatePasswordScreenState extends State<UpdatePasswordScreen> {
                     hintText: 'Confirm new password',
                     prefixIcon: const Icon(Icons.lock_reset_rounded),
                     suffixIcon: IconButton(
-                      onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                      onPressed: () => setState(() =>
+                          _obscureConfirmPassword = !_obscureConfirmPassword),
                       icon: Icon(_obscureConfirmPassword
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined),
                     ),
                   ),
-                  validator: (value) => value != _password.text
-                      ? 'Passwords do not match'
-                      : null,
+                  validator: (value) =>
+                      value != _password.text ? 'Passwords do not match' : null,
                 ),
               ],
             ),
@@ -1754,8 +1763,7 @@ class PrimaryButton extends StatelessWidget {
 
 String? _validateEmail(String? value) {
   final email = value?.trim() ?? '';
-  if (email.isEmpty ||
-      !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+  if (email.isEmpty || !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
     return 'Enter a valid email address';
   }
   return null;
