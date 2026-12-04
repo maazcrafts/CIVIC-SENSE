@@ -37,9 +37,9 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
     ports:
       - "8000:8000"
+    # The API uses DATABASE_URL. Redis remains a local dependency;
+    # PostgreSQL may be Supabase or the optional local db service.
     depends_on:
-      db:
-        condition: service_healthy
       redis:
         condition: service_healthy
 
