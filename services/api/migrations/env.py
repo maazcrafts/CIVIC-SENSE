@@ -7,7 +7,7 @@ from app.core.config import settings
 from app.models import Base  # Import all models so metadata is complete.
 
 config = context.config
-database_url = settings.database_url.replace("+asyncpg", "").replace("+psycopg", "")
+database_url = settings.database_url.replace("+asyncpg", "+psycopg")
 config.set_main_option("sqlalchemy.url", database_url)
 
 if config.config_file_name:
