@@ -3,6 +3,9 @@
 -- Email is verified by Supabase Auth. Mobile number is profile data only;
 -- no SMS OTP or phone verification is used.
 
+CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 CREATE TABLE IF NOT EXISTS public.profiles (
     id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
     email TEXT NOT NULL UNIQUE,
