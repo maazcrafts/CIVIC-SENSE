@@ -72,7 +72,7 @@ Set these server-side variables in the API environment:
 ```env
 ENVIRONMENT=production
 AUTO_CREATE_TABLES=false
-DATABASE_URL=<connection-string-for-the-supabase-postgres-database>
+DATABASE_URL=postgresql+psycopg://<user>:<password>@<host>:5432/<database>
 SUPABASE_URL=https://<project-ref>.supabase.co
 SUPABASE_JWKS_URL=https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
 SUPABASE_JWT_SECRET=
@@ -80,7 +80,7 @@ SUPABASE_JWT_SECRET=
 
 The JWKS URL is derived from `SUPABASE_URL` when `SUPABASE_JWKS_URL` is omitted. Prefer Supabase asymmetric JWT signing keys (ES256/RS256). `SUPABASE_JWT_SECRET` is only for legacy HS256 projects and should not be populated when asymmetric signing is used.
 
-The backend database must point to the same Supabase PostgreSQL project in production so the Auth trigger-created profiles and application queries use the same records. The standalone local Docker database is supported for development.
+The backend database must point to the same Supabase PostgreSQL project in production so the Auth trigger-created profiles and application queries use the same records. Use the SQLAlchemy `postgresql+psycopg://` driver prefix shown above (the API uses psycopg v3); do not paste a plain `postgresql://` URI unchanged. The standalone local Docker database is supported for development.
 
 Do not log bearer tokens or place database credentials, signing secrets, or service-role keys in client applications.
 
