@@ -23,8 +23,7 @@ void main() {
     expect(find.byType(OtpVerificationScreen), findsNothing);
   });
 
-  testWidgets('OTP entry accepts only six digits and remains manually editable',
-      (
+  testWidgets('OTP entry renders six boxes and distributes a pasted code', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -36,19 +35,21 @@ void main() {
       ),
     );
 
-    final input = find.byType(TextFormField);
-    expect(input, findsOneWidget);
-    await tester.enterText(input, '12345');
+    final inputs = find.byType(TextField);
+    expect(inputs, findsNWidgets(6));
+
+    await tester.enterText(inputs.first, '12345');
     await tester.tap(find.text('Verify and create account'));
     await tester.pump();
     expect(find.text('Enter the 6-digit code'), findsOneWidget);
 
-    await tester.enterText(input, '1234567');
+    await tester.enterText(inputs.first, '123456');
     await tester.pump();
-    expect(
-      tester.widget<TextFormField>(input).controller!.text,
-      '123456',
-    );
+
+    final enteredCode = inputs.evaluate().map((element) {
+      return (element.widget as TextField).controller!.text;
+    }).join();
+    expect(enteredCode, '123456');
   });
 
   testWidgets('login screen remains available with email and password fields', (
