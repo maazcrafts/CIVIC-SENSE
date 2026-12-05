@@ -5,9 +5,10 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthFlowException implements Exception {
-  const AuthFlowException(this.message);
+  const AuthFlowException(this.message, {this.statusCode});
 
   final String message;
+  final int? statusCode;
 
   @override
   String toString() => message;
@@ -16,12 +17,60 @@ class AuthFlowException implements Exception {
 class AuthService {
   AuthService._();
 
-  static final SupabaseClient _supabase = Supabase.instance.client;
-  static const String _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static GoTrueClient? _testAuth;
+  static http.Client? _testHttpClient;
+  static String? _testApiBaseUrl;
 
-  static bool get isSignedIn => _supabase.auth.currentSession != null;
+  static GoTrueClient get _auth => _testAuth ?? Supabase.instance.client.auth;
+  static http.Client get _httpClient => _testHttpClient ?? http.Client();
+  static const String _envApiBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static String get _apiBaseUrl => _testApiBaseUrl ?? _envApiBaseUrl;
+
+  @visibleForTesting
+  static void configureForTesting({
+    GoTrueClient? authClient,
+    http.Client? httpClient,
+    String? apiBaseUrl,
+  }) {
+    _testAuth = authClient;
+    _testHttpClient = httpClient;
+    _testApiBaseUrl = apiBaseUrl;
+  }
+
+  @visibleForTesting
+  static void resetForTesting() {
+    _testAuth = null;
+    _testHttpClient = null;
+    _testApiBaseUrl = null;
+  }
+
+  static bool get isSignedIn {
+    final session = _auth.currentSession;
+    if (session == null) return false;
+    final confirmedAt = session.user.emailConfirmedAt;
+    return confirmedAt != null && confirmedAt.isNotEmpty;
+  }
+
+  static String? get currentUserEmail => _auth.currentSession?.user.email;
+
+  static String? get currentUserDisplayName {
+    final metadata = _auth.currentSession?.user.userMetadata;
+    final raw = metadata?['full_name'] ?? metadata?['name'];
+    if (raw is String && raw.trim().isNotEmpty) {
+      return raw.trim();
+    }
+    return null;
+  }
 
   static String _normalizeEmail(String email) => email.trim().toLowerCase();
+
+  static Future<void> _clearLocalSessionSafely() async {
+    try {
+      await _auth.signOut(scope: SignOutScope.local);
+    } catch (_) {
+      // Best-effort local cleanup; never mask the primary auth error.
+    }
+  }
 
   static String _safeDiagnostic(String value) => value
       .replaceAll(
@@ -63,7 +112,7 @@ class AuthService {
 
     var stage = 'request';
     try {
-      final response = await _supabase.auth.signUp(
+      final response = await _auth.signUp(
         email: normalizedEmail,
         password: password,
         data: metadata,
@@ -73,7 +122,7 @@ class AuthService {
         // email has already started signup. If that user is still unconfirmed,
         // request a fresh signup OTP instead of blocking the citizen.
         try {
-          await _supabase.auth.resend(
+          await _auth.resend(
             type: OtpType.signup,
             email: normalizedEmail,
           );
@@ -99,7 +148,7 @@ class AuthService {
       if (response.session != null) {
         // A signup session means email confirmation is disabled. Never let
         // this flow enter the authenticated app without completing OTP.
-        await _supabase.auth.signOut();
+        await _clearLocalSessionSafely();
         throw const AuthFlowException(
           'Email confirmation is disabled for this Supabase project. Enable it to require verification before sign-in.',
         );
@@ -130,13 +179,21 @@ class AuthService {
   }) async {
     var stage = 'request';
     try {
-      await _supabase.auth.signInWithPassword(
+      await _auth.signInWithPassword(
         email: _normalizeEmail(email),
         password: password,
       );
-      if (_supabase.auth.currentSession == null) {
+      final session = _auth.currentSession;
+      if (session == null) {
         throw const AuthFlowException(
           'Login did not create a secure session. Please try again.',
+        );
+      }
+      final confirmedAt = session.user.emailConfirmedAt;
+      if (confirmedAt == null || confirmedAt.isEmpty) {
+        await _clearLocalSessionSafely();
+        throw const AuthFlowException(
+          'Verify your email address using the code we sent, then log in.',
         );
       }
     } on AuthFlowException {
@@ -156,7 +213,7 @@ class AuthService {
 
   static Future<void> requestPasswordReset({required String email}) async {
     try {
-      await _supabase.auth.resetPasswordForEmail(
+      await _auth.resetPasswordForEmail(
         _normalizeEmail(email),
         redirectTo: 'civicsense://reset-password/',
       );
@@ -171,7 +228,7 @@ class AuthService {
 
   static Future<void> updatePassword({required String password}) async {
     try {
-      await _supabase.auth.updateUser(UserAttributes(password: password));
+      await _auth.updateUser(UserAttributes(password: password));
     } on AuthException catch (error) {
       throw AuthFlowException(_friendlyAuthError(error));
     } catch (_) {
@@ -183,7 +240,7 @@ class AuthService {
 
   static Future<void> signInWithGoogle() async {
     try {
-      await _supabase.auth.signInWithOAuth(
+      await _auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: 'civicsense://login-callback/',
       );
@@ -201,7 +258,7 @@ class AuthService {
   }) async {
     const stage = 'resend';
     try {
-      await _supabase.auth.resend(
+      await _auth.resend(
         type: OtpType.signup,
         email: _normalizeEmail(email),
       );
@@ -227,7 +284,7 @@ class AuthService {
       throw const AuthFlowException('Enter the 6-digit verification code.');
     }
     try {
-      await _supabase.auth.verifyOTP(
+      await _auth.verifyOTP(
         type: OtpType.signup,
         email: _normalizeEmail(email),
         token: token.trim(),
@@ -244,9 +301,16 @@ class AuthService {
       );
     }
 
-    if (_supabase.auth.currentSession == null) {
+    final session = _auth.currentSession;
+    if (session == null) {
       throw const AuthFlowException(
         'Email verification did not create a session. Request a new code.',
+      );
+    }
+    final confirmedAt = session.user.emailConfirmedAt;
+    if (confirmedAt == null || confirmedAt.isEmpty) {
+      throw const AuthFlowException(
+        'Email address is not verified yet. Enter the 6-digit verification code.',
       );
     }
 
@@ -258,7 +322,7 @@ class AuthService {
     String? fullName,
     String? mobileNumber,
   }) async {
-    final session = _supabase.auth.currentSession;
+    final session = _auth.currentSession;
     if (session == null) {
       throw const AuthFlowException(
           'Your session has expired. Please log in again.');
@@ -273,8 +337,10 @@ class AuthService {
       '${_apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/v1/me/sync',
     );
 
+    final client = _httpClient;
+    final ownsClient = _testHttpClient == null;
     try {
-      final response = await http
+      final response = await client
           .post(
             uri,
             headers: {
@@ -294,7 +360,7 @@ class AuthService {
         if (decoded is Map<String, dynamic>) {
           if (decoded['role'] != 'citizen') {
             throw const AuthFlowException(
-              'Your account profile or citizen role is not ready yet. Retry account setup.',
+              'Your account profile or citizen role is not ready yet. Retry profile setup.',
             );
           }
           return decoded;
@@ -304,8 +370,15 @@ class AuthService {
       }
 
       if (response.statusCode == 401) {
+        _logAuthFailure(
+          '[AUTH_PROFILE_SYNC]',
+          'sync',
+          'HTTP 401',
+          statusCode: '401',
+        );
         throw const AuthFlowException(
-          'The server rejected your session. Please request a new email code.',
+          'The server could not verify your session. Retry profile setup or log in again.',
+          statusCode: 401,
         );
       }
 
@@ -319,18 +392,33 @@ class AuthService {
       } catch (_) {
         // Keep the safe fallback message for non-JSON server responses.
       }
-      throw AuthFlowException(message);
+      _logAuthFailure(
+        '[AUTH_PROFILE_SYNC]',
+        'sync',
+        message,
+        statusCode: '${response.statusCode}',
+        sensitiveValues: [fullName ?? '', mobileNumber ?? ''],
+      );
+      throw AuthFlowException(message, statusCode: response.statusCode);
     } on AuthFlowException {
       rethrow;
-    } catch (_) {
+    } catch (error) {
+      _logAuthFailure(
+        '[AUTH_PROFILE_SYNC]',
+        'sync',
+        error,
+        sensitiveValues: [fullName ?? '', mobileNumber ?? ''],
+      );
       throw const AuthFlowException(
         'Your email is verified, but CIVIC SENSE could not reach its server. Check your connection and retry.',
       );
+    } finally {
+      if (ownsClient) client.close();
     }
   }
 
   static Future<Map<String, dynamic>> getProfile() async {
-    final session = _supabase.auth.currentSession;
+    final session = _auth.currentSession;
     if (session == null) {
       throw const AuthFlowException('Your session has expired.');
     }
@@ -342,8 +430,10 @@ class AuthService {
       '${_apiBaseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/v1/me',
     );
 
+    final client = _httpClient;
+    final ownsClient = _testHttpClient == null;
     try {
-      final response = await http.get(
+      final response = await client.get(
         uri,
         headers: {
           'Authorization': 'Bearer ${session.accessToken}',
@@ -355,21 +445,33 @@ class AuthService {
         final decoded = jsonDecode(response.body);
         if (decoded is Map<String, dynamic>) return decoded;
       }
-      throw const AuthFlowException('Could not load your account profile.');
+      _logAuthFailure(
+        '[AUTH_PROFILE_GET]',
+        'get',
+        'HTTP ${response.statusCode}',
+        statusCode: '${response.statusCode}',
+      );
+      throw AuthFlowException(
+        'Could not load your account profile.',
+        statusCode: response.statusCode,
+      );
     } on AuthFlowException {
       rethrow;
-    } catch (_) {
+    } catch (error) {
+      _logAuthFailure('[AUTH_PROFILE_GET]', 'get', error);
       throw const AuthFlowException(
           'Could not connect to the CIVIC SENSE server.');
+    } finally {
+      if (ownsClient) client.close();
     }
   }
 
   static Future<void> signOut() async {
     try {
-      await _supabase.auth.signOut();
-    } on AuthException {
+      await _auth.signOut();
+    } catch (_) {
       // Clear local session even if the network request to revoke it fails.
-      rethrow;
+      await _clearLocalSessionSafely();
     }
   }
 
@@ -394,32 +496,39 @@ class AuthService {
         message.contains('weak password')) {
       return 'Choose a stronger password with at least 8 characters.';
     }
+    if (message.contains('invalid email') ||
+        message.contains('email address is invalid') ||
+        message.contains('unable to validate email')) {
+      return 'Enter a valid email address.';
+    }
     if (message.contains('expired')) {
       return 'This verification code has expired. Request a new code and try again.';
     }
-    if (message.contains('invalid') ||
-        message.contains('token has already been')) {
+    if ((message.contains('token') ||
+            message.contains('otp') ||
+            message.contains('code')) &&
+        (message.contains('invalid') ||
+            message.contains('already been') ||
+            message.contains('not found'))) {
       return 'This verification code is invalid or has already been used. Request a new code and try again.';
     }
     if (message.contains('email') &&
         (message.contains('send') ||
             message.contains('smtp') ||
             message.contains('provider'))) {
-      return 'Supabase could not send the email. Check the project’s Custom SMTP and sender configuration, then try again.';
-    }
-    if (message.contains('user already registered') ||
-        message.contains('already registered')) {
-      return 'An account already exists for this email. Log in instead.';
+      final detail = _safeDiagnostic(error.message);
+      return 'Supabase could not send the email ($detail). Check the project’s Custom SMTP and sender configuration, then try again.';
     }
     if (message.contains('network') ||
         message.contains('socket') ||
         message.contains('connection')) {
       return 'Could not connect to Supabase. Check your connection and try again.';
     }
-    if (message.contains('invalid email') ||
-        message.contains('email address is invalid')) {
-      return 'Enter a valid email address.';
+    final detail = _safeDiagnostic(error.message);
+    final code = error.code ?? error.statusCode ?? 'unknown error';
+    if (detail.isNotEmpty) {
+      return '$detail ($code).';
     }
-    return 'Supabase could not complete the request (${error.code ?? error.statusCode ?? 'unknown error'}). Please try again.';
+    return 'Supabase could not complete the request ($code). Please try again.';
   }
 }
