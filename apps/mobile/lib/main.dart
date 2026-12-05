@@ -210,7 +210,8 @@ class _AuthFlowListenerState extends State<AuthFlowListener> {
         );
       } on AuthFlowException catch (error) {
         if (!mounted) return;
-        if (error.message.contains('mobile number is missing') ||
+        if (error.statusCode == 409 ||
+            error.message.contains('mobile number is missing') ||
             error.message.contains('Registration details are missing')) {
           final user = data.session!.user;
           final metadata = user.userMetadata ?? <String, dynamic>{};
@@ -224,7 +225,15 @@ class _AuthFlowListenerState extends State<AuthFlowListener> {
             (route) => false,
           );
         } else {
-          _showMessage(context, error.message);
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(
+              builder: (_) => HomeScreen(
+                initialProfileError: error.message,
+                initialProfileErrorCode: error.statusCode,
+              ),
+            ),
+            (route) => false,
+          );
         }
       } finally {
         _handlingEvent = false;
@@ -591,17 +600,31 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _login() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_loading || !_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
     try {
       await AuthService.signInWithPassword(
         email: _email.text,
         password: _password.text,
       );
-      final profile = await AuthService.syncProfile();
+      Map<String, dynamic>? profile;
+      String? profileError;
+      int? profileErrorCode;
+      try {
+        profile = await AuthService.syncProfile();
+      } on AuthFlowException catch (error) {
+        profileError = error.message;
+        profileErrorCode = error.statusCode;
+      }
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => HomeScreen(initialProfile: profile)),
+        MaterialPageRoute(
+          builder: (_) => HomeScreen(
+            initialProfile: profile,
+            initialProfileError: profileError,
+            initialProfileErrorCode: profileErrorCode,
+          ),
+        ),
         (route) => false,
       );
     } on AuthFlowException catch (error) {
@@ -612,6 +635,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _googleLogin() async {
+    if (_loading) return;
     setState(() => _loading = true);
     try {
       await AuthService.signInWithGoogle();
@@ -779,7 +803,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   }
 
   Future<void> _createAccount() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_loading || !_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
 
     final mobileNumber = '+91' + _mobile.text.trim();
@@ -1115,10 +1139,24 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         setState(() => _verified = true);
       }
 
-      final profile = await AuthService.syncProfile();
+      Map<String, dynamic>? profile;
+      String? profileError;
+      int? profileErrorCode;
+      try {
+        profile = await AuthService.syncProfile();
+      } on AuthFlowException catch (error) {
+        profileError = error.message;
+        profileErrorCode = error.statusCode;
+      }
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => HomeScreen(initialProfile: profile)),
+        MaterialPageRoute(
+          builder: (_) => HomeScreen(
+            initialProfile: profile,
+            initialProfileError: profileError,
+            initialProfileErrorCode: profileErrorCode,
+          ),
+        ),
         (route) => false,
       );
     } on AuthFlowException catch (error) {
@@ -1321,9 +1359,16 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.initialProfile});
+  const HomeScreen({
+    super.key,
+    this.initialProfile,
+    this.initialProfileError,
+    this.initialProfileErrorCode,
+  });
 
   final Map<String, dynamic>? initialProfile;
+  final String? initialProfileError;
+  final int? initialProfileErrorCode;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -1333,18 +1378,22 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, dynamic>? _profile;
   bool _loading = false;
   String? _profileError;
+  int? _profileErrorCode;
 
   @override
   void initState() {
     super.initState();
     _profile = widget.initialProfile;
-    if (_profile == null) _loadProfile();
+    _profileError = widget.initialProfileError;
+    _profileErrorCode = widget.initialProfileErrorCode;
+    if (_profile == null && _profileError == null) _loadProfile();
   }
 
   Future<void> _loadProfile() async {
     setState(() {
       _loading = true;
       _profileError = null;
+      _profileErrorCode = null;
     });
     try {
       Map<String, dynamic> profile;
@@ -1355,9 +1404,20 @@ class _HomeScreenState extends State<HomeScreen> {
         // interrupted. Retry the idempotent sync using the restored JWT.
         profile = await AuthService.syncProfile();
       }
-      if (mounted) setState(() => _profile = profile);
+      if (mounted) {
+        setState(() {
+          _profile = profile;
+          _profileError = null;
+          _profileErrorCode = null;
+        });
+      }
     } on AuthFlowException catch (error) {
-      if (mounted) setState(() => _profileError = error.message);
+      if (mounted) {
+        setState(() {
+          _profileError = error.message;
+          _profileErrorCode = error.statusCode;
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -1383,8 +1443,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final name = _profile?['full_name'] as String? ?? 'Citizen';
-    final email = _profile?['email'] as String? ?? '';
+    final name = _profile?['full_name'] as String? ??
+        AuthService.currentUserDisplayName ??
+        'Citizen';
+    final email =
+        _profile?['email'] as String? ?? AuthService.currentUserEmail ?? '';
 
     return Scaffold(
       appBar: AppBar(
@@ -1428,13 +1491,55 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 24),
             if (_loading) const LinearProgressIndicator(color: civicTeal),
             if (_profileError != null) ...[
-              Text(
-                _profileError!,
-                style: const TextStyle(color: Colors.red),
-              ),
-              TextButton(
-                onPressed: _loadProfile,
-                child: const Text('Retry'),
+              Container(
+                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: civicMint,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Profile setup pending',
+                      style: TextStyle(
+                        color: civicNavy,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _profileError!,
+                      style: const TextStyle(color: Color(0xFF657181)),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: _loading ? null : _loadProfile,
+                          child: const Text('Retry sync'),
+                        ),
+                        if (_profileErrorCode == 409)
+                          TextButton(
+                            onPressed: _loading
+                                ? null
+                                : () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => CompleteProfileScreen(
+                                          initialName: AuthService
+                                                  .currentUserDisplayName ??
+                                              '',
+                                        ),
+                                      ),
+                                    ),
+                            child: const Text('Complete profile'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ],
             const Text(
@@ -1485,7 +1590,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   }
 
   Future<void> _complete() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_loading || !_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
     try {
       final profile = await AuthService.syncProfile(
@@ -1605,7 +1710,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _sendResetEmail() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_loading || !_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
     try {
       await AuthService.requestPasswordReset(email: _email.text);
@@ -1699,7 +1804,7 @@ class _UpdatePasswordScreenState extends State<UpdatePasswordScreen> {
   }
 
   Future<void> _updatePassword() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_loading || !_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
     try {
       await AuthService.updatePassword(password: _password.text);
