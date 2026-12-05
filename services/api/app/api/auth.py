@@ -1,3 +1,4 @@
+import logging
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -10,6 +11,7 @@ from app.models.profile import Profile, UserRole
 from app.schemas.auth import ProfileRead, ProfileSyncRequest
 from app.security.supabase_auth import AuthenticatedUser, get_current_user
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["authentication"])
 _E164_PATTERN = re.compile(r"^\+[1-9][0-9]{7,14}$")
 
@@ -71,11 +73,13 @@ async def sync_my_profile(
         mobile_number = metadata.get("mobile_number") or (payload.mobile_number if payload else None)
 
         if not isinstance(full_name, str) or not full_name.strip():
+            logger.warning("Profile sync rejected for user_id=%s: missing full_name", user.id)
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Registration details are missing. Restart account creation.",
             )
         if not isinstance(mobile_number, str) or not _E164_PATTERN.fullmatch(mobile_number):
+            logger.warning("Profile sync rejected for user_id=%s: missing or invalid mobile_number", user.id)
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="A valid mobile number is missing from the verified account.",
