@@ -22,6 +22,14 @@ class AuthService {
   static String? _testApiBaseUrl;
 
   static GoTrueClient get _auth => _testAuth ?? Supabase.instance.client.auth;
+  static GoTrueClient? get _safeAuth {
+    if (_testAuth != null) return _testAuth;
+    try {
+      return Supabase.instance.client.auth;
+    } catch (_) {
+      return null;
+    }
+  }
   static http.Client get _httpClient => _testHttpClient ?? http.Client();
   static const String _envApiBaseUrl = String.fromEnvironment('API_BASE_URL');
   static String get _apiBaseUrl => _testApiBaseUrl ?? _envApiBaseUrl;
@@ -51,10 +59,10 @@ class AuthService {
     return confirmedAt != null && confirmedAt.isNotEmpty;
   }
 
-  static String? get currentUserEmail => _auth.currentSession?.user.email;
+  static String? get currentUserEmail => _safeAuth?.currentSession?.user.email;
 
   static String? get currentUserDisplayName {
-    final metadata = _auth.currentSession?.user.userMetadata;
+    final metadata = _safeAuth?.currentSession?.user.userMetadata;
     final raw = metadata?['full_name'] ?? metadata?['name'];
     if (raw is String && raw.trim().isNotEmpty) {
       return raw.trim();

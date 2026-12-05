@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/theme/app_theme.dart';
+import 'screens/main_shell.dart';
 import 'services/auth_service.dart';
 import 'services/secure_auth_storage.dart';
 
@@ -48,39 +50,7 @@ class CivicSenseApp extends StatelessWidget {
     return MaterialApp(
       title: 'CIVIC SENSE',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: civicBackground,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: civicTeal,
-          primary: civicTeal,
-          secondary: civicGold,
-          surface: Colors.white,
-        ),
-        fontFamily: 'Roboto',
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 17,
-          ),
-          hintStyle: const TextStyle(color: Color(0xFF929BA6), fontSize: 14),
-          prefixIconColor: const Color(0xFF647386),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(13),
-            borderSide: const BorderSide(color: Color(0xFFDCE4E5)),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(13),
-            borderSide: const BorderSide(color: Color(0xFFDCE4E5)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(13),
-            borderSide: const BorderSide(color: civicTeal, width: 1.5),
-          ),
-        ),
-      ),
+      theme: AppTheme.lightTheme,
       home: const AuthFlowListener(child: SplashScreen()),
     );
   }
@@ -1526,6 +1496,19 @@ class _HomeScreenState extends State<HomeScreen> {
                                 fontSize: 15,
                                 height: 1.5,
                               ),
+                            ),
+                            const SizedBox(height: 24),
+                            PrimaryButton(
+                              label: 'Go to Home',
+                              icon: Icons.arrow_forward_rounded,
+                              onPressed: () {
+                                Navigator.of(context).pushReplacement(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        MainShell(initialProfile: _profile),
+                                  ),
+                                );
+                              },
                             ),
                           ],
                         ),
