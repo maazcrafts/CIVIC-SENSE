@@ -1377,24 +1377,16 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   Map<String, dynamic>? _profile;
   bool _loading = false;
-  String? _profileError;
-  int? _profileErrorCode;
 
   @override
   void initState() {
     super.initState();
     _profile = widget.initialProfile;
-    _profileError = widget.initialProfileError;
-    _profileErrorCode = widget.initialProfileErrorCode;
-    if (_profile == null && _profileError == null) _loadProfile();
+    if (_profile == null && widget.initialProfileError == null) _loadProfile();
   }
 
   Future<void> _loadProfile() async {
-    setState(() {
-      _loading = true;
-      _profileError = null;
-      _profileErrorCode = null;
-    });
+    setState(() => _loading = true);
     try {
       Map<String, dynamic> profile;
       try {
@@ -1405,19 +1397,11 @@ class _HomeScreenState extends State<HomeScreen> {
         profile = await AuthService.syncProfile();
       }
       if (mounted) {
-        setState(() {
-          _profile = profile;
-          _profileError = null;
-          _profileErrorCode = null;
-        });
+        setState(() => _profile = profile);
       }
-    } on AuthFlowException catch (error) {
-      if (mounted) {
-        setState(() {
-          _profileError = error.message;
-          _profileErrorCode = error.statusCode;
-        });
-      }
+    } on AuthFlowException {
+      // Keep the authenticated session and minimal home screen intact;
+      // profile sync can be retried silently on refresh.
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -1443,13 +1427,23 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final name = _profile?['full_name'] as String? ??
-        AuthService.currentUserDisplayName ??
-        'Citizen';
-    final email =
-        _profile?['email'] as String? ?? AuthService.currentUserEmail ?? '';
+    final profileName = (_profile?['full_name'] as String?)?.trim();
+    final name = (profileName != null && profileName.isNotEmpty)
+        ? profileName
+        : AuthService.currentUserDisplayName;
+    final profileEmail = (_profile?['email'] as String?)?.trim();
+    final email = (profileEmail != null && profileEmail.isNotEmpty)
+        ? profileEmail
+        : AuthService.currentUserEmail?.trim();
+
+    final welcomeText = (name != null && name.isNotEmpty)
+        ? 'Welcome, $name'
+        : (email != null && email.isNotEmpty)
+            ? 'Welcome, $email'
+            : 'Welcome';
 
     return Scaffold(
+      backgroundColor: civicBackground,
       appBar: AppBar(
         title: const Text(
           'CIVIC SENSE',
@@ -1460,6 +1454,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        elevation: 0,
         actions: [
           IconButton(
             tooltip: 'Log out',
@@ -1468,93 +1464,78 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _loadProfile,
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            const CivicLogo(size: 76),
-            const SizedBox(height: 24),
-            Text(
-              'Welcome, $name',
-              style: const TextStyle(
-                color: civicNavy,
-                fontSize: 25,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              email,
-              style: const TextStyle(color: Color(0xFF657181)),
-            ),
-            const SizedBox(height: 24),
-            if (_loading) const LinearProgressIndicator(color: civicTeal),
-            if (_profileError != null) ...[
-              Container(
-                padding: const EdgeInsets.all(14),
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: civicMint,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Profile setup pending',
-                      style: TextStyle(
-                        color: civicNavy,
-                        fontWeight: FontWeight.w800,
+      body: SafeArea(
+        child: RefreshIndicator(
+          color: civicTeal,
+          onRefresh: _loadProfile,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: constraints.maxHeight - 48 > 0
+                        ? constraints.maxHeight - 48
+                        : 0,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(28),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: const Color(0xFFE3E9E9)),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const CivicLogo(size: 64),
+                            const SizedBox(height: 22),
+                            Text(
+                              welcomeText,
+                              style: const TextStyle(
+                                color: civicNavy,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                height: 1.25,
+                              ),
+                            ),
+                            if (email != null &&
+                                email.isNotEmpty &&
+                                name != null &&
+                                name.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                email,
+                                style: const TextStyle(
+                                  color: Color(0xFF657181),
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 18),
+                            const Text(
+                              'This is your home screen. More features and pages are coming soon.',
+                              style: TextStyle(
+                                color: Color(0xFF657181),
+                                fontSize: 15,
+                                height: 1.5,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _profileError!,
-                      style: const TextStyle(color: Color(0xFF657181)),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        TextButton(
-                          onPressed: _loading ? null : _loadProfile,
-                          child: const Text('Retry sync'),
-                        ),
-                        if (_profileErrorCode == 409)
-                          TextButton(
-                            onPressed: _loading
-                                ? null
-                                : () => Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => CompleteProfileScreen(
-                                          initialName: AuthService
-                                                  .currentUserDisplayName ??
-                                              '',
-                                        ),
-                                      ),
-                                    ),
-                            child: const Text('Complete profile'),
-                          ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
-            const Text(
-              'Your account is authenticated.',
-              style: TextStyle(
-                color: civicTeal,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Complaint reporting and tracking will be connected after the authentication flow is verified.',
-              style: TextStyle(color: Color(0xFF657181), height: 1.5),
-            ),
-          ],
+              );
+            },
+          ),
         ),
       ),
     );
