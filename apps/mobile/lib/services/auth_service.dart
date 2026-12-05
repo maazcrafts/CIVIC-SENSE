@@ -69,9 +69,32 @@ class AuthService {
         data: metadata,
       );
       if (response.user?.identities?.isEmpty ?? false) {
-        throw const AuthFlowException(
-          'An account already exists for this email. Log in or request a fresh verification code.',
-        );
+        // Supabase may return an existing user without identities when this
+        // email has already started signup. If that user is still unconfirmed,
+        // request a fresh signup OTP instead of blocking the citizen.
+        try {
+          await _supabase.auth.resend(
+            type: OtpType.signup,
+            email: normalizedEmail,
+          );
+          return;
+        } on AuthException catch (resendError) {
+          _logAuthFailure(
+            '[AUTH_SIGNUP_RESEND]',
+            'existing_signup',
+            resendError,
+            sensitiveValues: [fullName, mobileNumber, email, password],
+          );
+          final message = resendError.message.toLowerCase();
+          if (message.contains('already confirmed') ||
+              message.contains('user is confirmed') ||
+              message.contains('email confirmed')) {
+            throw const AuthFlowException(
+              'This email is already verified. Log in with your existing password.',
+            );
+          }
+          throw AuthFlowException(_friendlyAuthError(resendError));
+        }
       }
       if (response.session != null) {
         // A signup session means email confirmation is disabled. Never let
