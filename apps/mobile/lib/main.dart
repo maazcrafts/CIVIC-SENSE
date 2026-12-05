@@ -993,11 +993,16 @@ class OtpVerificationScreen extends StatefulWidget {
 
 class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _code = TextEditingController();
+  final List<TextEditingController> _otpControllers =
+      List.generate(6, (_) => TextEditingController());
+  final List<FocusNode> _otpFocusNodes =
+      List.generate(6, (_) => FocusNode());
   Timer? _timer;
   int _resendSeconds = 30;
   bool _loading = false;
   bool _verified = false;
+
+  String get _otpCode => _otpControllers.map((controller) => controller.text).join();
 
   @override
   void initState() {
@@ -1008,7 +1013,12 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    _code.dispose();
+    for (final controller in _otpControllers) {
+      controller.dispose();
+    }
+    for (final node in _otpFocusNodes) {
+      node.dispose();
+    }
     super.dispose();
   }
 
@@ -1029,13 +1039,58 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     });
   }
 
+  void _handleOtpChanged(int index, String value, FormFieldState<String> field) {
+    final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
+
+    // Mobile keyboards may deliver a pasted/autofilled code to one field.
+    if (digits.length > 1) {
+      final code = digits.length > 6 ? digits.substring(0, 6) : digits;
+      for (var i = 0; i < 6; i++) {
+        _otpControllers[i].text = i < code.length ? code[i] : '';
+      }
+      field.didChange(_otpCode);
+      final nextIndex = code.length >= 6 ? 5 : code.length;
+      _otpFocusNodes[nextIndex].requestFocus();
+      setState(() {});
+      return;
+    }
+
+    if (value != digits) {
+      _otpControllers[index].value = TextEditingValue(
+        text: digits,
+        selection: TextSelection.collapsed(offset: digits.length),
+      );
+    }
+    field.didChange(_otpCode);
+    if (digits.isNotEmpty && index < 5) {
+      _otpFocusNodes[index + 1].requestFocus();
+    }
+    setState(() {});
+  }
+
+  KeyEventResult _handleOtpKey(int index, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.backspace &&
+        _otpControllers[index].text.isEmpty &&
+        index > 0) {
+      _otpControllers[index - 1].clear();
+      _otpFocusNodes[index - 1].requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   Future<void> _resendCode() async {
     if (_loading || _resendSeconds > 0 || _verified) return;
     setState(() => _loading = true);
     try {
       await AuthService.resendSignupOtp(email: widget.email);
       if (mounted) {
+        for (final controller in _otpControllers) {
+          controller.clear();
+        }
         _startCooldown();
+        _otpFocusNodes.first.requestFocus();
         _showMessage(context, 'A new verification code has been requested.');
       }
     } on AuthFlowException catch (error) {
@@ -1054,7 +1109,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       if (!_verified) {
         await AuthService.verifyEmailOtp(
           email: widget.email,
-          token: _code.text.trim(),
+          token: _otpCode,
         );
         if (!mounted) return;
         setState(() => _verified = true);
@@ -1117,39 +1172,111 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
               widget.email,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                  color: civicNavy, fontWeight: FontWeight.w800),
+                color: civicNavy,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             if (!_verified) ...[
               const SizedBox(height: 30),
               Form(
                 key: _formKey,
-                child: TextFormField(
-                  controller: _code,
-                  autofocus: true,
-                  keyboardType: TextInputType.number,
-                  textAlign: TextAlign.center,
-                  autofillHints: const [AutofillHints.oneTimeCode],
-                  maxLength: 6,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(6),
-                  ],
-                  style: const TextStyle(
-                    color: civicNavy,
-                    fontSize: 25,
-                    letterSpacing: 12,
-                    fontWeight: FontWeight.w800,
+                child: FormField<String>(
+                  initialValue: _otpCode,
+                  validator: (_) => RegExp(r'^[0-9]{6}$').hasMatch(_otpCode)
+                      ? null
+                      : 'Enter the 6-digit code',
+                  builder: (field) => Column(
+                    children: [
+                      Row(
+                        children: List.generate(6, (index) {
+                          return Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                right: index == 5 ? 0 : 7,
+                              ),
+                              child: Focus(
+                                onKeyEvent: (_, event) =>
+                                    _handleOtpKey(index, event),
+                                child: TextField(
+                                  controller: _otpControllers[index],
+                                  focusNode: _otpFocusNodes[index],
+                                  autofocus: index == 0,
+                                  keyboardType: TextInputType.number,
+                                  textInputAction: index == 5
+                                      ? TextInputAction.done
+                                      : TextInputAction.next,
+                                  autofillHints: index == 0
+                                      ? const [AutofillHints.oneTimeCode]
+                                      : null,
+                                  textAlign: TextAlign.center,
+                                  maxLength: 6,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  style: const TextStyle(
+                                    color: civicNavy,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                  decoration: InputDecoration(
+                                    counterText: '',
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      vertical: 15,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: Color(0xFFDCE4E5),
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: Color(0xFFDCE4E5),
+                                      ),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: civicTeal,
+                                        width: 1.8,
+                                      ),
+                                    ),
+                                    errorBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: Colors.red,
+                                      ),
+                                    ),
+                                  ),
+                                  onChanged: (value) =>
+                                      _handleOtpChanged(index, value, field),
+                                  onSubmitted: index == 5
+                                      ? (_) => _verifyOrRetrySetup()
+                                      : null,
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                      if (field.hasError) ...[
+                        const SizedBox(height: 9),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            field.errorText!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                  decoration: const InputDecoration(
-                    hintText: '------',
-                    counterText: '',
-                    contentPadding: EdgeInsets.symmetric(vertical: 18),
-                  ),
-                  validator: (value) =>
-                      value == null || !RegExp(r'^[0-9]{6}$').hasMatch(value)
-                          ? 'Enter the 6-digit code'
-                          : null,
-                  onFieldSubmitted: (_) => _verifyOrRetrySetup(),
                 ),
               ),
               const SizedBox(height: 15),
