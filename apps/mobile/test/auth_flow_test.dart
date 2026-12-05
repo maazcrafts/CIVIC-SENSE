@@ -170,20 +170,30 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.byType(OtpVerificationScreen), findsNothing);
     expect(find.text('CIVIC SENSE'), findsOneWidget);
+    expect(find.byIcon(Icons.logout_rounded), findsOneWidget);
     expect(find.text('Welcome, Asha Citizen'), findsOneWidget);
     expect(find.text('citizen@gmail.com'), findsOneWidget);
-    expect(find.text('Your account is authenticated.'), findsOneWidget);
+    expect(
+      find.text(
+          'This is your home screen. More features and pages are coming soon.'),
+      findsOneWidget,
+    );
+    expect(find.text('Your account is authenticated.'), findsNothing);
     expect(find.text('Profile setup pending'), findsNothing);
+    expect(find.text('Retry sync'), findsNothing);
   });
 
   testWidgets(
-      '4 & 7. Profile sync network failure after valid OTP navigates to Dashboard and allows retry',
+      '4 & 7. Profile sync network failure after valid OTP navigates to clean Dashboard and refresh syncs silently',
       (tester) async {
     var failSync = true;
     final authHttp = MockClient((request) async {
       if (request.url.path.endsWith('/verify')) {
         return http.Response(
-          jsonEncode(_fakeSessionJson(email: 'citizen@gmail.com')),
+          jsonEncode(_fakeSessionJson(
+            email: 'citizen@gmail.com',
+            userMetadata: const {},
+          )),
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -239,20 +249,26 @@ void main() {
     expect(AuthService.isSignedIn, isTrue);
     expect(find.byType(OtpVerificationScreen), findsNothing);
     expect(find.byType(HomeScreen), findsOneWidget);
-    expect(find.text('Profile setup pending'), findsOneWidget);
-    expect(find.text('Retry sync'), findsOneWidget);
+    // Falls back to email when name is not yet available, without error banners.
+    expect(find.text('Welcome, citizen@gmail.com'), findsOneWidget);
+    expect(
+      find.text(
+          'This is your home screen. More features and pages are coming soon.'),
+      findsOneWidget,
+    );
+    expect(find.text('Profile setup pending'), findsNothing);
+    expect(find.text('Retry sync'), findsNothing);
 
-    // Retry succeeds once backend becomes reachable.
+    // Pull-to-refresh retries sync internally and updates the welcome name.
     failSync = false;
-    await tester.tap(find.text('Retry sync'));
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 300));
     await tester.pumpAndSettle();
 
-    expect(find.text('Profile setup pending'), findsNothing);
     expect(find.text('Welcome, Asha Citizen'), findsOneWidget);
   });
 
   testWidgets(
-      '5. Profile sync HTTP 401 does not trap user on OTP or show false OTP message',
+      '5. Profile sync HTTP 401 reaches clean Dashboard without false OTP or error UI',
       (tester) async {
     final authHttp = MockClient((request) async {
       if (request.url.path.endsWith('/verify')) {
@@ -293,13 +309,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(HomeScreen), findsOneWidget);
-    expect(find.text('Profile setup pending'), findsOneWidget);
+    expect(find.text('Profile setup pending'), findsNothing);
     expect(find.textContaining('new email code'), findsNothing);
-    expect(find.text('Retry sync'), findsOneWidget);
+    expect(find.text('Retry sync'), findsNothing);
+    expect(
+      find.text(
+          'This is your home screen. More features and pages are coming soon.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
-      '6. Profile sync HTTP 409 navigates to Dashboard and offers Complete profile',
+      '6. Profile sync HTTP 409 reaches clean Dashboard without error banners',
       (tester) async {
     final authHttp = MockClient((request) async {
       if (request.url.path.endsWith('/verify')) {
@@ -345,15 +366,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(HomeScreen), findsOneWidget);
-    expect(find.text('Complete profile'), findsOneWidget);
-
-    await tester.tap(find.text('Complete profile'));
-    await tester.pumpAndSettle();
-    expect(find.byType(CompleteProfileScreen), findsOneWidget);
+    expect(find.text('Welcome, Asha Citizen'), findsOneWidget);
+    expect(find.text('Complete profile'), findsNothing);
+    expect(find.text('Profile setup pending'), findsNothing);
   });
 
   testWidgets(
-      '10. Normal email/password login reaches Dashboard even when profile sync fails temporarily',
+      '10. Normal email/password login reaches clean Dashboard even when profile sync fails temporarily',
       (tester) async {
     final authHttp = MockClient((request) async {
       if (request.url.path.endsWith('/token')) {
@@ -385,7 +404,12 @@ void main() {
 
     expect(AuthService.isSignedIn, isTrue);
     expect(find.byType(HomeScreen), findsOneWidget);
-    expect(find.text('Profile setup pending'), findsOneWidget);
+    expect(find.text('Profile setup pending'), findsNothing);
+    expect(
+      find.text(
+          'This is your home screen. More features and pages are coming soon.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
