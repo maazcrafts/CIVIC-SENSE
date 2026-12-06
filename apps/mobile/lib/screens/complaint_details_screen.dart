@@ -541,45 +541,48 @@ class _ComplaintDetailsScreenState extends State<ComplaintDetailsScreen> {
     );
   }
 
-  VoidCallback _buildOnPressed() => _hasSupported ? null : _toggleSupport;
+  Widget _buildSupportButton() {
+    final userId = 'user_${widget.complaint.id}';
+    final hasSupported = _hasSupported(userId);
 
-  ElevatedButton _buildSupportButton() {
-          backgroundColor: _hasSupported ? AppColors.lightBlueGrey : AppColors.teal,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: AppColors.lightBlueGrey,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          ),
-          padding: EdgeInsets.symmetric(vertical: 14),
+    return ElevatedButton(
+      onPressed: _isSupporting ? null : _toggleSupport,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: hasSupported ? AppColors.lightBlueGrey : AppColors.teal,
+        foregroundColor: hasSupported ? AppColors.navy : Colors.white,
+        disabledBackgroundColor: AppColors.lightBlueGrey,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         ),
-        child: _isSupporting
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    hasSupported ? Icons.check_circle_rounded : Icons.favorite_border_rounded,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    hasSupported ? 'Unsupport' : 'Support This Issue',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
-                  ),
-                ],
-              ),
+        padding: const EdgeInsets.symmetric(vertical: 14),
       ),
+      child: _isSupporting
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          : Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  hasSupported ? Icons.check_circle_rounded : Icons.favorite_border_rounded,
+                  size: 20,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  hasSupported ? 'Unsupport' : 'Support This Issue',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 
