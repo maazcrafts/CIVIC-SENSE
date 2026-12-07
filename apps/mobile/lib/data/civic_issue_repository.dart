@@ -176,6 +176,15 @@ class LocalCivicIssueRepository extends CivicIssueRepository {
     );
   }
 
+  /// Add a server-confirmed complaint to the in-memory UI cache.
+  /// The database remains the source of truth; this only updates the current session.
+  void recordServerComplaint(ComplaintItem complaint) {
+    if (_myComplaints.any((item) => item.id == complaint.id)) return;
+    _myComplaints.insert(0, complaint);
+    _extraReportedCount += 1;
+    notifyListeners();
+  }
+
   @override
   ComplaintItem submitDraft(ReportDraft draft) {
     final now = DateTime.now();
