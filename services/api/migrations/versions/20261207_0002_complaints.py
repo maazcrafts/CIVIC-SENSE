@@ -20,7 +20,6 @@ complaint_status = sa.Enum(
 
 
 def upgrade() -> None:
-    complaint_status.create(op.get_bind(), checkfirst=True)
     op.create_table(
         "complaints",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, nullable=False),
@@ -59,4 +58,3 @@ def downgrade() -> None:
     op.drop_index("ix_complaints_reporter_id", table_name="complaints")
     op.drop_index("ix_complaints_tracking_code", table_name="complaints")
     op.drop_table("complaints")
-    complaint_status.drop(op.get_bind(), checkfirst=True)
