@@ -244,22 +244,23 @@ Refer to the interactive API documentation at `/docs` while the backend is runni
 
 - Initial monorepo structure for mobile, admin, backend, infrastructure, and documentation.
 - FastAPI application with authenticated complaint submission, citizen complaint listing, detail retrieval, and protected photo retrieval.
+- Flutter citizen UI flow connected to the backend for persistent report submission; server-generated IDs are shown only after commit confirmation.
 - Complaint database migration, server-side validation, category-to-department routing, tracking ID generation, and local private evidence storage.
 - SQLAlchemy complaint model and asynchronous database session setup.
 - PostgreSQL/PostGIS and Redis services in Docker Compose.
 - Minimal React + Vite admin application foundation.
-- Minimal Flutter application foundation.
+- Flutter citizen application with authentication, five-tab navigation, reporting, photo/location selection, review, success, complaint detail, feedback/reopen, and profile/settings screens.
 - Environment-variable example and development documentation.
 
 ### Still to implement and verify
 
-- Persist citizen report submissions from the Flutter review step to the FastAPI/PostgreSQL backend.
+- Connect the Flutter My Complaints and Home dashboards to the server-backed complaint list and statistics instead of prototype cache data.
 - Live authority dashboard, review queue, assignment, and status management.
-- Supabase token verification and role-based access control.
+- Complete staff/officer/admin role provisioning and server-enforced role permissions for authority operations (Supabase user-token verification is already implemented).
 - Production object storage (current Docker prototype uses a private local volume).
 - Background job execution and notification delivery.
 - AI model training/inference, evaluation, and human-review workflow.
-- Audit logging, monitoring, automated tests, and production deployment hardening.
+- Complaint status audit history, broader API integration tests, monitoring, rate limits, and production deployment hardening.
 
 The API currently includes a local-development table bootstrap. Use reviewed Alembic migrations for shared environments and production rather than relying on automatic table creation.
 
