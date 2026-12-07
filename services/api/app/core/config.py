@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     app_name: str = "CIVIC SENSE API"
     environment: str = "development"
     auto_create_tables: bool = True
-    database_url: str = "postgresql+psycopg://civic:civic@localhost:5432/civic_sense"
+    database_url: str = "postgresql+asyncpg://civic:civic@localhost:5432/civic_sense"
     redis_url: str = "redis://localhost:6379/0"
     cors_origins: str = "http://localhost:5173"
     supabase_url: str | None = None
