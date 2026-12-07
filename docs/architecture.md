@@ -16,8 +16,10 @@ The browser and mobile clients must not connect directly to privileged database 
 ## Initial API
 
 - `GET /health` — service health
-- `POST /api/v1/complaints` — create a report
-- `GET /api/v1/complaints/{tracking_code}` — retrieve a report
+- `POST /api/v1/complaints` — create a report (multipart fields + optional image)
+- `GET /api/v1/complaints` — list the authenticated citizen's reports
+- `GET /api/v1/complaints/{tracking_code}` — retrieve an owned report
+- `GET /api/v1/complaints/{tracking_code}/photo` — retrieve owned evidence after authentication
 
 ## Lifecycle
 
@@ -25,7 +27,7 @@ The browser and mobile clients must not connect directly to privileged database 
 
 ## Geospatial data
 
-Use PostGIS geometry/geography types for spatial queries rather than relying only on separate floating-point latitude and longitude columns. Store point locations with SRID 4326 and add a GiST index when the schema migration is implemented. Define the appropriate retention and access policy for precise citizen-submitted locations.
+The current reporting migration stores validated latitude/longitude values. A PostGIS `geography(Point, 4326)` column and GiST index are the next geospatial database step before implementing radius-based duplicate matching and map heatmaps. Define the appropriate retention and access policy for precise citizen-submitted locations.
 
 ## Security and data
 
