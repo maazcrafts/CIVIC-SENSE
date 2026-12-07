@@ -229,10 +229,12 @@ The current backend scaffold includes:
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `GET` | `/health` | Basic API health check |
-| `POST` | `/api/v1/complaints` | Create a complaint |
-| `GET` | `/api/v1/complaints/{tracking_code}` | Retrieve a complaint by tracking code |
+| `POST` | `/api/v1/complaints` | Create an authenticated complaint using multipart form data and optional photo |
+| `GET` | `/api/v1/complaints` | List the authenticated citizen's latest 100 complaints |
+| `GET` | `/api/v1/complaints/{tracking_code}` | Retrieve an owned complaint by tracking code |
+| `GET` | `/api/v1/complaints/{tracking_code}/photo` | Retrieve the complaint photograph after ownership verification |
 
-The complaint data model includes a tracking code, title, description, category, status, optional latitude/longitude, priority score, and timestamps. The current status model includes submitted, under review, in progress, resolved, rejected, and reopened.
+Complaint submission stores title, description, category, priority, selected address, optional landmark, coordinates, assigned department, evidence metadata, status, and timestamps. Tracking codes use the `CIV-YYYY-XXXXXXXX` format. Uploads accept JPEG, PNG, and WebP images up to 8 MB. The local Docker setup stores files in a private persistent volume and exposes them only through an authenticated, ownership-checked API endpoint. Production should replace local-volume storage with private object storage such as R2.
 
 Refer to the interactive API documentation at `/docs` while the backend is running for the current request and response schemas.
 
@@ -241,7 +243,8 @@ Refer to the interactive API documentation at `/docs` while the backend is runni
 ### Present in this repository
 
 - Initial monorepo structure for mobile, admin, backend, infrastructure, and documentation.
-- FastAPI application scaffold and basic complaint endpoints.
+- FastAPI application with authenticated complaint submission, citizen complaint listing, detail retrieval, and protected photo retrieval.
+- Complaint database migration, server-side validation, category-to-department routing, tracking ID generation, and local private evidence storage.
 - SQLAlchemy complaint model and asynchronous database session setup.
 - PostgreSQL/PostGIS and Redis services in Docker Compose.
 - Minimal React + Vite admin application foundation.
@@ -250,10 +253,10 @@ Refer to the interactive API documentation at `/docs` while the backend is runni
 
 ### Still to implement and verify
 
-- Complete citizen reporting and tracking screens.
+- Persist citizen report submissions from the Flutter review step to the FastAPI/PostgreSQL backend.
 - Live authority dashboard, review queue, assignment, and status management.
 - Supabase token verification and role-based access control.
-- Evidence upload and private object storage.
+- Production object storage (current Docker prototype uses a private local volume).
 - Background job execution and notification delivery.
 - AI model training/inference, evaluation, and human-review workflow.
 - Audit logging, monitoring, automated tests, and production deployment hardening.
