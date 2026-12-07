@@ -98,7 +98,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
               _field('Address / neighbourhood', _address, validator: _required, icon: Icons.location_on_outlined),
               const SizedBox(height: 12),
-              PrimaryButton(
+              CivicPrimaryButton(
                 label: 'Save Changes',
                 icon: Icons.check_rounded,
                 onPressed: () {
