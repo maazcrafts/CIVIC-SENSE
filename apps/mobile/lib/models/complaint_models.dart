@@ -9,6 +9,7 @@ enum ComplaintStatus {
   assigned('Assigned'),
   inProgress('In Progress'),
   resolved('Resolved'),
+  rejected('Rejected'),
   reopened('Reopened');
 
   const ComplaintStatus(this.label);

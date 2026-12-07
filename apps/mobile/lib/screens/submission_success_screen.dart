@@ -83,7 +83,7 @@ class SubmissionSuccessScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Your civic report has been logged locally and assigned a reference ID for tracking.',
+                  'Your report has been saved successfully. Keep this reference ID to track updates from your municipal team.',
                   textAlign: TextAlign.center,
                   style: AppTextStyles.subtitle,
                 ),

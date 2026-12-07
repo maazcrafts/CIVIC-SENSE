@@ -4,7 +4,6 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../data/civic_issue_repository.dart';
-import '../data/sample_home_data.dart';
 import '../models/complaint_models.dart';
 import '../widgets/civic_card.dart';
 import '../widgets/status_badge.dart';
