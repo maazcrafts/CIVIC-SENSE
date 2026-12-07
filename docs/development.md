@@ -1,13 +1,13 @@
 # Development checklist
 - [ ] Configure Supabase project and JWT/JWKS validation.
 - [ ] Add role-based authorization for citizen, officer and administrator.
-- [ ] Add Alembic initial migration and PostGIS geometry column with a GiST index.
-- [ ] Implement complaint list, filters, status and assignment endpoints.
-- [ ] Add private media upload, file validation and controlled access URLs.
+- [x] Add Alembic migrations for authentication profiles and complaint reporting records. (PostGIS point geometry and GiST index remain pending.)
+- [x] Implement citizen complaint creation, listing, and owned detail endpoints. (Admin status and assignment endpoints remain pending.)
+- [x] Add private local-volume media upload, file validation, and authenticated owner-only photo retrieval. (Production object storage remains pending.)
 - [ ] Connect the React + Vite authority dashboard to the FastAPI API.
 - [ ] Add authority dashboard routing, complaint filters, assignment workflow and GIS map.
 - [ ] Add Redis/Celery worker, retry strategy and monitoring when background jobs are introduced.
-- [ ] Implement Flutter authentication, report form, GPS/manual pin and tracking.
+- [x] Connect Flutter report confirmation to authenticated FastAPI complaint creation. (Server-backed tracking/list refresh remains pending.)
 - [ ] Add notifications, feedback, reopening and audit history.
 - [ ] Add automated tests, CI, rate limits, observability and deployment configuration.
 
