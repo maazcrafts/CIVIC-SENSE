@@ -37,6 +37,11 @@ class StatusBadge extends StatelessWidget {
           AppColors.teal,
           Icons.task_alt_rounded,
         ),
+      ComplaintStatus.rejected => (
+          const Color(0xFFFEE4E2),
+          const Color(0xFFB42318),
+          Icons.cancel_outlined,
+        ),
       ComplaintStatus.reopened => (
           AppColors.amberTint,
           const Color(0xFFB37416),
