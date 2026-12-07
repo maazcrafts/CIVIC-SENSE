@@ -14,17 +14,13 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     supabase_url: str | None = None
     supabase_jwks_url: str | None = None
-    # Only required for projects still using legacy HS256 JWT signing.
-    # Prefer Supabase asymmetric signing keys and JWKS verification.
     supabase_jwt_secret: str | None = None
+    upload_dir: str = "uploads"
+    max_photo_size_mb: int = 8
 
     @property
     def allowed_origins(self) -> list[str]:
-        return [
-            origin.strip()
-            for origin in self.cors_origins.split(",")
-            if origin.strip()
-        ]
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
 
 @lru_cache
