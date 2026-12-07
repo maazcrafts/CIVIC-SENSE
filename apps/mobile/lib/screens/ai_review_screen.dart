@@ -6,6 +6,7 @@ import '../core/theme/app_text_styles.dart';
 import '../data/civic_issue_repository.dart';
 import '../models/complaint_models.dart';
 import '../models/report_draft.dart';
+import '../services/civic_api_service.dart';
 import '../widgets/civic_buttons.dart';
 import '../widgets/civic_card.dart';
 import '../widgets/report_step_indicator.dart';
@@ -32,6 +33,7 @@ class AiReviewScreen extends StatefulWidget {
 class _AiReviewScreenState extends State<AiReviewScreen> {
   late AiReviewResult _aiResult;
   bool _appliedSuggestions = false;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
@@ -47,19 +49,32 @@ class _AiReviewScreenState extends State<AiReviewScreen> {
     });
   }
 
-  void _submitComplaint() {
-    final submitted = LocalCivicIssueRepository.instance.submitDraft(widget.draft);
-    widget.onSubmissionComplete?.call();
-
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (_) => SubmissionSuccessScreen(
-          complaint: submitted,
-          onTrackComplaint: widget.onTrackComplaint,
+  Future<void> _submitComplaint() async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      // Success is shown only after the authenticated API confirms the database commit.
+      final submitted = await CivicApiService.instance.submitComplaint(widget.draft);
+      LocalCivicIssueRepository.instance.recordServerComplaint(submitted);
+      widget.onSubmissionComplete?.call();
+      if (!mounted) return;
+      await Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => SubmissionSuccessScreen(
+            complaint: submitted,
+            onTrackComplaint: widget.onTrackComplaint,
+          ),
         ),
-      ),
-      (route) => route.isFirst,
-    );
+        (route) => route.isFirst,
+      );
+    } on CivicApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message), backgroundColor: AppColors.error),
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
@@ -357,7 +372,8 @@ class _AiReviewScreenState extends State<AiReviewScreen> {
               CivicPrimaryButton(
                 label: 'Submit Complaint',
                 icon: Icons.send_rounded,
-                onPressed: _submitComplaint,
+                onPressed: _isSubmitting ? null : _submitComplaint,
+                loading: _isSubmitting,
               ),
             ],
           ),
