@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.auth import router as auth_router
 from app.api.routes import router as complaint_router
 from app.core.config import settings
+from app.core.error_handlers import register_exception_handlers
 from app.db.session import engine
 from app.models import Base
 
@@ -19,8 +20,7 @@ async def lifespan(app: FastAPI):
     if settings.environment == "development" and settings.auto_create_tables:
         async with engine.begin() as connection:
             if settings.supabase_url:
-                # The complaint model uses PostGIS geometry columns. Supabase
-                # must have the PostGIS extension available before table creation.
+                # Enable PostGIS for the location-aware database schema.
                 await connection.execute(
                     text("CREATE EXTENSION IF NOT EXISTS postgis")
                 )
@@ -76,7 +76,8 @@ async def lifespan(app: FastAPI):
     await engine.dispose()
 
 
-app = FastAPI(title=settings.app_name, version="0.2.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.3.0", lifespan=lifespan)
+register_exception_handlers(app)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
