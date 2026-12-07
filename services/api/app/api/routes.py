@@ -4,9 +4,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -92,11 +93,18 @@ async def create_complaint(
     user: AuthenticatedUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    payload = ComplaintCreate(
-        title=title.strip(), description=description.strip(), category=category.strip(),
-        priority=priority, address=address.strip(),
-        landmark=landmark.strip() if landmark else None, latitude=latitude, longitude=longitude,
-    )
+    try:
+        payload = ComplaintCreate(
+            title=title.strip(), description=description.strip(), category=category.strip(),
+            priority=priority, address=address.strip(),
+            landmark=landmark.strip() if landmark else None, latitude=latitude, longitude=longitude,
+        )
+    except ValidationError as exc:
+        details = [
+            {"field": ".".join(str(part) for part in item.get("loc", ())), "message": item.get("msg", "Invalid value.")}
+            for item in exc.errors()
+        ]
+        raise APIError(422, "VALIDATION_ERROR", "Please check the complaint details and try again.", details) from exc
     photo_key = photo_name = photo_content_type = None
     try:
         photo_key, photo_name, photo_content_type = await _save_photo(photo)
