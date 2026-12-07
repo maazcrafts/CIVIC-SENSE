@@ -11,6 +11,7 @@ import 'package:civic_sense/screens/photo_upload_screen.dart';
 import 'package:civic_sense/screens/report_screen.dart';
 import 'package:civic_sense/screens/submission_success_screen.dart';
 import 'package:civic_sense/services/location_service.dart';
+import 'package:civic_sense/services/civic_api_service.dart';
 import 'package:civic_sense/services/media_picker_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,6 +62,14 @@ class _FakeMediaPickerService implements MediaPickerService {
   }
 }
 
+class _FakeCivicComplaintApi implements CivicComplaintApi {
+  @override
+  Future<ComplaintItem> submitComplaint(ReportDraft draft) async {
+    // Preserve the deterministic widget-test ID while production uses the HTTP API.
+    return LocalCivicIssueRepository.instance.submitDraft(draft);
+  }
+}
+
 class _FakeLocationService implements LocationService {
   _FakeLocationService({this.lookupResult});
 
@@ -106,6 +115,7 @@ class _FakeLocationService implements LocationService {
 void main() {
   setUp(() {
     LocalCivicIssueRepository.instance.resetForTesting();
+    CivicApiService.instance = _FakeCivicComplaintApi();
     MediaPickerService.instance = _FakeMediaPickerService();
     LocationService.instance = _FakeLocationService();
   });
@@ -113,6 +123,7 @@ void main() {
   tearDown(() {
     MediaPickerService.resetToDefault();
     LocationService.resetToDefault();
+    CivicApiService.resetForTesting();
   });
 
   testWidgets('Report form validates required title, category, and description',
