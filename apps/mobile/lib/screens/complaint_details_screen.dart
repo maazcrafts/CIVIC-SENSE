@@ -6,6 +6,8 @@ import '../core/theme/app_text_styles.dart';
 import '../models/complaint_models.dart';
 import '../widgets/civic_buttons.dart';
 import '../widgets/civic_card.dart';
+import 'feedback_screen.dart';
+import 'reopen_complaint_screen.dart';
 
 /// Displays full complaint details with timeline, officer updates, and community support.
 class ComplaintDetailsScreen extends StatefulWidget {
@@ -606,7 +608,7 @@ class _ComplaintDetailsScreenState extends State<ComplaintDetailsScreen> {
       children: [
         Expanded(
           child: OutlinedButton(
-            onPressed: () {},
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FeedbackScreen(complaint: widget.complaint))),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.navy,
               side: const BorderSide(color: AppColors.border),
@@ -649,7 +651,7 @@ class _ComplaintDetailsScreenState extends State<ComplaintDetailsScreen> {
           leading: Icon(Icons.message_outlined, color: AppColors.teal),
           title: Text('Add Feedback'),
           subtitle: Text('Add your comments about the resolution'),
-          onTap: () {},
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReopenComplaintScreen(complaint: widget.complaint))),
         ),
       ],
     );
