@@ -98,7 +98,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
               _field('Address / neighbourhood', _address, validator: _required, icon: Icons.location_on_outlined),
               const SizedBox(height: 12),
-              CivicPrimaryButton(
+              CivicCivicPrimaryButton(
                 label: 'Save Changes',
                 icon: Icons.check_rounded,
                 onPressed: () {
@@ -340,7 +340,7 @@ class _ComplaintFeedbackScreenState extends State<ComplaintFeedbackScreen> {
             decoration: const InputDecoration(labelText: 'Additional feedback', hintText: 'Tell us what went well or what could improve...'),
           ),
           const SizedBox(height: 24),
-          PrimaryButton(
+          CivicPrimaryButton(
             label: 'Submit Feedback',
             icon: Icons.send_rounded,
             onPressed: () {
@@ -411,7 +411,7 @@ class _ReopenComplaintScreenState extends State<ReopenComplaintScreen> {
             label: Text(_photoAttached ? 'Demo photo attached — tap to remove' : 'Add new photograph'),
           ),
           const SizedBox(height: 24),
-          PrimaryButton(
+          CivicPrimaryButton(
             label: 'Submit Reopen Request',
             icon: Icons.restart_alt_rounded,
             onPressed: () {
