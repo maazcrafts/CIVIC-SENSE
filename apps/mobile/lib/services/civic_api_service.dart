@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/complaint_models.dart';
 import '../models/report_draft.dart';
@@ -47,7 +48,15 @@ class HttpCivicComplaintApi implements CivicComplaintApi {
       final photo = draft.photo!;
       final bytes = photo.bytes ?? await _readPhoto(photo.path);
       if (bytes == null || bytes.isEmpty) throw const CivicApiException('The selected photograph could not be read. Please choose it again.');
-      request.files.add(http.MultipartFile.fromBytes('photo', bytes, filename: photo.name));
+      final fileName = photo.name.toLowerCase();
+      final mediaType = fileName.endsWith('.png')
+          ? MediaType('image', 'png')
+          : fileName.endsWith('.webp')
+              ? MediaType('image', 'webp')
+              : MediaType('image', 'jpeg');
+      request.files.add(http.MultipartFile.fromBytes(
+        'photo', bytes, filename: photo.name, contentType: mediaType,
+      ));
     }
     final client = _client ?? http.Client();
     try {
