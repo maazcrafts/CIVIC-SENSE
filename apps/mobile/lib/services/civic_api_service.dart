@@ -62,7 +62,7 @@ class HttpCivicComplaintApi implements CivicComplaintApi {
     on SocketException { throw const CivicApiException('Cannot reach CivicConnect. Check your internet connection and API server.'); }
     on HttpException { throw const CivicApiException('The complaint upload could not be completed. Please retry.'); }
     catch (error) {
-      debugPrint('Civic complaint submission failed: \${error.runtimeType}');
+      debugPrint('Civic complaint submission failed: error.runtimeType.toString()');
       throw const CivicApiException('Unable to submit your complaint right now. Please retry.');
     } finally { if (_client == null) client.close(); }
   }
@@ -103,7 +103,7 @@ class HttpCivicComplaintApi implements CivicComplaintApi {
     };
     final createdAt = DateTime.tryParse(json['created_at']?.toString() ?? '')?.toLocal() ?? DateTime.now();
     const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    final date = '\${createdAt.day.toString().padLeft(2, '0')} \${months[createdAt.month - 1]} \${createdAt.year}';
+    final date = 'createdAt.day.toString().padLeft(2, '0') + ' ' + months[createdAt.month - 1] + ' ' + createdAt.year.toString()';
     return ComplaintItem(
       id: json['tracking_code']?.toString() ?? '',
       title: json['title']?.toString() ?? draft.title,
