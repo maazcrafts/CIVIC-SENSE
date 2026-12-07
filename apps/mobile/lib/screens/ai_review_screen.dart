@@ -70,7 +70,7 @@ class _AiReviewScreenState extends State<AiReviewScreen> {
     } on CivicApiException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message), backgroundColor: AppColors.error),
+        SnackBar(content: Text(error.message), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
