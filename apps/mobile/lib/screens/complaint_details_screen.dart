@@ -33,6 +33,7 @@ class _ComplaintDetailsScreenState extends State<ComplaintDetailsScreen> {
       ComplaintStatus.assigned => Icons.task_alt_rounded,
       ComplaintStatus.inProgress => Icons.autorenew_rounded,
       ComplaintStatus.resolved => Icons.check_circle_outline_rounded,
+      ComplaintStatus.rejected => Icons.cancel_outlined,
       ComplaintStatus.reopened => Icons.autorenew_rounded,
     };
   }
@@ -58,8 +59,6 @@ class _ComplaintDetailsScreenState extends State<ComplaintDetailsScreen> {
     final statusIndex = order.indexWhere((s) => s == status);
     return statusIndex < currentIndex;
   }
-
-  String _getSupportCount() => _supporterIds.length.toString();
 
   void _toggleSupport() {
     setState(() {
@@ -189,6 +188,7 @@ class _ComplaintDetailsScreenState extends State<ComplaintDetailsScreen> {
       ComplaintStatus.submitted => (AppColors.navyTint, AppColors.navy, Icons.schedule_rounded),
       ComplaintStatus.underReview => (AppColors.lightBlueGrey, AppColors.charcoal, Icons.fact_check_outlined),
       ComplaintStatus.assigned => (AppColors.tealTint, AppColors.teal, Icons.task_alt_rounded),
+      ComplaintStatus.rejected => (const Color(0xFFFEE4E2), const Color(0xFFB42318), Icons.cancel_outlined),
       ComplaintStatus.reopened => (AppColors.amberTint, const Color(0xFFB37416), Icons.autorenew_rounded),
     };
 
@@ -319,6 +319,7 @@ class _ComplaintDetailsScreenState extends State<ComplaintDetailsScreen> {
       ComplaintStatus.assigned => 'Issue assigned to department',
       ComplaintStatus.inProgress => 'Work in progress by assigned team',
       ComplaintStatus.resolved => 'Issue has been resolved',
+      ComplaintStatus.rejected => 'Complaint was rejected. Review the municipal response.',
       ComplaintStatus.reopened => 'Complaint reopened for follow-up',
     };
   }
@@ -543,41 +544,38 @@ class _ComplaintDetailsScreenState extends State<ComplaintDetailsScreen> {
     );
   }
 
-  VoidCallback _buildOnPressed() => _hasSupported ? null : _toggleSupport;
-
-  ElevatedButton _buildSupportButton() {
-          backgroundColor: _hasSupported ? AppColors.lightBlueGrey : AppColors.teal,
-          foregroundColor: Colors.white,
+  Widget _buildSupportButton() {
+    final userId = 'user_${widget.complaint.id}';
+    final hasSupported = _hasSupported(userId);
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: FilledButton(
+        onPressed: _isSupporting ? null : _toggleSupport,
+        style: FilledButton.styleFrom(
+          backgroundColor: hasSupported ? AppColors.lightBlueGrey : AppColors.teal,
+          foregroundColor: hasSupported ? AppColors.navy : AppColors.white,
           disabledBackgroundColor: AppColors.lightBlueGrey,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           ),
-          padding: EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(vertical: 14),
         ),
         child: _isSupporting
             ? const SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
+                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.teal),
               )
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    hasSupported ? Icons.check_circle_rounded : Icons.favorite_border_rounded,
-                    size: 20,
-                  ),
+                  Icon(hasSupported ? Icons.check_circle_rounded : Icons.favorite_border_rounded, size: 20),
                   const SizedBox(width: 6),
                   Text(
-                    hasSupported ? 'Unsupport' : 'Support This Issue',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
+                    hasSupported ? 'Remove Support' : 'Support This Issue',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                   ),
                 ],
               ),
