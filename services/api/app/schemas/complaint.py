@@ -1,11 +1,12 @@
 from datetime import datetime
 from uuid import UUID
+from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ComplaintCreate(BaseModel):
-    ALLOWED_CATEGORIES = {
+    ALLOWED_CATEGORIES: ClassVar[set[str]] = {
         "roads and potholes", "garbage and sanitation", "water supply",
         "drainage", "streetlights", "public infrastructure", "other",
     }
